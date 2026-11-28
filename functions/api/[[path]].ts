@@ -9,6 +9,7 @@ import { handleAgenticAssistantRequest } from "./agenticAssistant.ts";
 import { handleAgentMemorySearchRequest } from "./agentMemory.ts";
 import { handleIntegrationRequest, type IntegrationEnv } from "./integrationHub.ts";
 import { handleAttachmentRequest } from "./attachments.ts";
+import { buildTranscriptionPrompt } from "./transcriptionPrompt.ts";
 // Cloudflare Worker API: Native Developer Agent controls optional AI provider adapters.
 // Ordinary /api/assistant/chat remains on its existing OpenRouter route.
 
@@ -517,12 +518,8 @@ async function handleTranscriptionRequest(request: Request, env: Env): Promise<R
     ? payload.language.trim().toLowerCase().split(/[-_]/, 1)[0]
     : "";
   const lang = /^[a-z]{2}$/.test(requestedLanguage) ? requestedLanguage : undefined;
-  const isBengali = lang?.toLowerCase().split(/[-_]/, 1)[0] === "bn";
-  // Keep Bengali speech in Bengali script and preserve the speaker's actual words.
-  // This is a transcription-style hint only; no chat history or generated answer is supplied.
-  const transcriptionPrompt = isBengali
-    ? "বাংলাদেশের মানুষের স্বাভাবিক কথ্য বাংলা হুবহু বাংলা লিপিতে লিখুন। বক্তার বলা শব্দ, বাক্যক্রম, কথ্য রূপ এবং প্রশ্নের ভঙ্গি অপরিবর্তিত রাখুন। কাছাকাছি ধ্বনির শব্দ, নাম বা বাক্য নিজে থেকে অনুমান করে বদলাবেন না। কোনো কথা বাদ দেবেন না, পুনরাবৃত্তি তৈরি করবেন না, অনুবাদ বা সারাংশ করবেন না। বক্তা বাংলা ও ইংরেজি মিশিয়ে বললে সেই ভাষা-বদল অক্ষুণ্ণ রাখুন; স্পষ্ট ইংরেজি শব্দ ইংরেজিতেই লিখুন।"
-    : undefined;
+  // Keep the language-specific transcription guidance isolated and directly testable.
+  const transcriptionPrompt = buildTranscriptionPrompt(lang);
 
   // 1. Primary: Groq Cloud Whisper Large-V3 (ultra fast, free-tier supported)
   if (groqApiKey) {
