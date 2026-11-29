@@ -282,7 +282,7 @@ async function streamConfiguredProviderReply(message: string, settings: Assistan
     const apiKey = await getProviderApiKey(id);
     if (!apiKey) throw new Error('Provider ' + id + ' এর API Key Secure Storage-এ নেই।');
     if (id === 'tarmac') {
-      await requestLocalOmniRoute(endpoint, selectedModel, apiKey, messages, { stream: true, maxTokens: 1400 }, onText);
+      await requestLocalOmniRoute(endpoint, selectedModel, apiKey, messages as LocalAgentMessage[], { stream: true, maxTokens: 1400 }, onText);
       return;
     }
     const connectController = new AbortController();
