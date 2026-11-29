@@ -77,6 +77,7 @@ jobs:
           functions/api/attachments.test.ts
           functions/api/agentMemory.test.ts
           functions/api/integrationHub.test.ts
+          functions/api/upstreamAbort.test.ts
           &&
           node --experimental-strip-types scripts/chat-provider-coverage.test.ts
           &&
