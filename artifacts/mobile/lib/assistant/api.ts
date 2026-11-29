@@ -456,7 +456,7 @@ async function requestTarmacWithFallback(
     { id: 'gemini', model: 'gemini-2.5-flash' },
   ] as const;
   let lastError: unknown;
-  const run = async (baseUrl: string, selectedModel: string, key: string, label: string) => {
+  const run = async (baseUrl: string, selectedModel: string, key: string) => {
     let emitted = false;
     try {
       const result = await requestLocalOmniRoute(baseUrl, selectedModel, key, messages, options, (chunk) => {
@@ -471,16 +471,16 @@ async function requestTarmacWithFallback(
     }
   };
 
-  const primary = await run(tarmacUrl, model, apiKey, 'Tarmac');
+  const primary = await run(tarmacUrl, model, apiKey);
   if (primary) return primary.result;
   for (const fallback of fallbacks) {
     const key = await getProviderApiKey(fallback.id);
     const preset = AI_PROVIDER_PRESETS.find((item) => item.id === fallback.id);
     if (!key || !preset) continue;
-    const attempt = await run(normalizeProviderBaseUrl(preset.baseUrl), fallback.model, key, fallback.id);
+    const attempt = await run(normalizeProviderBaseUrl(preset.baseUrl), fallback.model, key);
     if (attempt) return attempt.result;
   }
-  const finalRetry = await run(tarmacUrl, model, apiKey, 'Tarmac final retry');
+  const finalRetry = await run(tarmacUrl, model, apiKey);
   if (finalRetry) return finalRetry.result;
   throw new Error('Tarmac → Groq → OpenRouter → Gemini → Tarmac final retry—সব provider route ব্যর্থ হয়েছে। ' +
     (lastError instanceof Error ? lastError.message : 'Provider unavailable.'));
