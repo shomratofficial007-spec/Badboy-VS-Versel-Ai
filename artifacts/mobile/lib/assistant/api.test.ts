@@ -229,7 +229,6 @@ test('Tarmac agentic chat stays on-device and applies ordered provider fallbacks
   } as any, [], (chunk) => chunks.push(chunk));
   assert.deepEqual(requests, [
     'http://127.0.0.1:8000/v1/chat/completions',
-    'http://127.0.0.1:20128/v1/chat/completions',
     'https://api.groq.com/openai/v1/chat/completions',
     'https://openrouter.ai/api/v1/chat/completions',
   ]);
@@ -247,10 +246,9 @@ test('Tarmac agentic fallback retries Tarmac after Groq, OpenRouter and Gemini f
   await assert.rejects(streamAgenticReply('hello', {
     aiProvider: 'tarmac', aiModel: 'best', aiBaseUrl: 'http://127.0.0.1:8000/v1',
     personality: 'helpful', voiceLanguage: 'en-US', developerMode: false,
-  } as any, [], () => undefined), /Tarmac → Local OmniRoute → Groq → OpenRouter → Gemini → Tarmac final retry/);
+  } as any, [], () => undefined), /Tarmac → Groq → OpenRouter → Gemini → Tarmac final retry/);
   assert.deepEqual(requests, [
     'http://127.0.0.1:8000/v1/chat/completions',
-    'http://127.0.0.1:20128/v1/chat/completions',
     'https://api.groq.com/openai/v1/chat/completions',
     'https://openrouter.ai/api/v1/chat/completions',
     'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
