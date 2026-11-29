@@ -314,11 +314,44 @@ async function streamConfiguredProviderReply(message: string, settings: Assistan
   try {
     await attempt(providerId, baseUrl, model, (chunk) => { primaryEmitted = true; onChunk(chunk); });
   } catch (primaryError) {
+    if (primaryEmitted) throw primaryError;
+    if (providerId === 'tarmac') {
+      const fallbacks = [
+        { id: 'groq', model: 'openai/gpt-oss-20b' },
+        { id: 'openrouter', model: 'openrouter/free' },
+        { id: 'gemini', model: 'gemini-2.5-flash' },
+      ] as const;
+      let lastError: unknown = primaryError;
+      for (const fallback of fallbacks) {
+        const fallbackKey = await getProviderApiKey(fallback.id);
+        const fallbackPreset = AI_PROVIDER_PRESETS.find((item) => item.id === fallback.id);
+        if (!fallbackKey || !fallbackPreset) continue;
+        let fallbackEmitted = false;
+        try {
+          await attempt(fallback.id, normalizeProviderBaseUrl(fallbackPreset.baseUrl), fallback.model, (chunk) => {
+            fallbackEmitted = true;
+            onChunk(chunk);
+          });
+          return;
+        } catch (fallbackError) {
+          if (fallbackEmitted) throw fallbackError;
+          lastError = fallbackError;
+        }
+      }
+      // Last retry returns to the on-device Tarmac service; do not mix partial answers.
+      try {
+        await attempt('tarmac', baseUrl, model, onChunk);
+        return;
+      } catch (lastTarmacError) {
+        throw new Error('Tarmac primary, Groq, OpenRouter, Gemini এবং Tarmac final retry—সব route ব্যর্থ হয়েছে। ' +
+          (lastTarmacError instanceof Error ? lastTarmacError.message : lastError instanceof Error ? lastError.message : 'Provider unavailable.'));
+      }
+    }
     const fallbackId = settings.aiFallbackProvider ?? 'none';
     const fallbackModel = settings.aiFallbackModel?.trim() ?? '';
     const fallbackPreset = AI_PROVIDER_PRESETS.find((item) => item.id === fallbackId);
     // Retry only if the primary failed before producing any text; never splice two model answers.
-    if (primaryEmitted || fallbackId === 'none' || fallbackId === providerId || !fallbackPreset || !fallbackModel) throw primaryError;
+    if (fallbackId === 'none' || fallbackId === providerId || !fallbackPreset || !fallbackModel) throw primaryError;
     await attempt(fallbackId, normalizeProviderBaseUrl(fallbackPreset.baseUrl), fallbackModel, onChunk);
   }
 }
