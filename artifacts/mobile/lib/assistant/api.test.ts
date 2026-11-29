@@ -145,8 +145,8 @@ test('Tarmac chat connects directly to the device loopback endpoint without send
     url = String(input);
     auth = new Headers(init?.headers).get('Authorization') ?? '';
     return streamResponse([
-      'data: {"choices":[{"delta":{"content":"Tarmac reply"}}]}\\n\\n',
-      'data: [DONE]\\n\\n',
+      'data: {"choices":[{"delta":{"content":"Tarmac reply"}}]}\n\n',
+      'data: [DONE]\n\n',
     ]);
   };
   const chunks: string[] = [];
@@ -347,7 +347,7 @@ test('Tarmac runs the on-device agentic workflow directly with the saved SecureS
     if (body.stream) {
       return streamResponse([
         'data: {"choices":[{"delta":{"content":"Tarmac agentic answer"}}]}\n\n',
-        'data: [DONE]\\n\\n',
+        'data: [DONE]\n\n',
       ]);
     }
     return jsonResponse({ choices: [{ message: { role: 'assistant', content: 'Tarmac execution result', tool_calls: [] } }] });
