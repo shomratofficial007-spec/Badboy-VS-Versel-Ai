@@ -5,6 +5,7 @@ import { getOwnerToken } from './ownerAuth';
 import {
   createProviderKeyStore,
   normalizeProviderBaseUrl,
+  normalizeTarmacBaseUrl,
   parseProviderModelIds,
 } from './providerSettingsCore';
 
