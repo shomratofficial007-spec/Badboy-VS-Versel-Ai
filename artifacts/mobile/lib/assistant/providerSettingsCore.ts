@@ -16,6 +16,23 @@ export function normalizeProviderBaseUrl(value: string): string {
   return parsed.toString().replace(/\/+$/, '');
 }
 
+/**
+ * Tarmac is reachable only from the Android device running the local service.
+ * Permit the known loopback HTTP endpoint, never arbitrary cleartext hosts.
+ */
+export function normalizeTarmacBaseUrl(value: string): string {
+  const input = value.trim();
+  let parsed: URL;
+  try { parsed = new URL(input); } catch { throw new Error('Tarmac Base URL সঠিক নয়।'); }
+  const host = parsed.hostname.toLowerCase();
+  if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(host) ||
+    parsed.port !== '8000' || parsed.username || parsed.password || parsed.search || parsed.hash ||
+    parsed.pathname.replace(/\\/+$/, '') !== '/v1') {
+    throw new Error('Tarmac-এর জন্য শুধু http://127.0.0.1:8000/v1 local endpoint অনুমোদিত।');
+  }
+  return 'http://127.0.0.1:8000/v1';
+}
+
 export function parseProviderModelIds(payload: unknown): string[] {
   if (typeof payload !== 'object' || payload === null || !('data' in payload) || !Array.isArray((payload as { data?: unknown }).data)) {
     throw new Error('Provider OpenAI-compatible /models response দেয়নি।');
