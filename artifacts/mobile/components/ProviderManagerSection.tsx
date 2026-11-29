@@ -111,6 +111,13 @@ export function ProviderManagerSection() {
     try {
       await saveProviderApiKey(providerId, keyDraft);
       setKeyConfigured(true);
+      if (providerId === 'tarmac') {
+        const normalized = normalizeTarmacBaseUrl(baseUrl || preset?.baseUrl || '');
+        const selectedModel = model.trim() || 'best';
+        updateSettings({ aiProvider: 'tarmac', aiBaseUrl: normalized, aiModel: selectedModel });
+        setBaseUrl(normalized);
+        setModel(selectedModel);
+      }
       if (providerId === 'openrouter') setFreeBackupKeyConfigured(true);
       setKeyDraft('');
       Alert.alert('সংরক্ষিত', 'API Key ফোনের Secure Storage-এ সংরক্ষণ হয়েছে।');
