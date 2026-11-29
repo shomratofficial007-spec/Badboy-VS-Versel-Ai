@@ -79,7 +79,7 @@ Compare normalized words and report punctuation/capitalization separately. Do no
 Use the repository helper to calculate substitutions, deletions, insertions, and the WER ratio for a reference utterance and its transcript:
 
 ```sh
-node --experimental-strip-types functions/qa/transcriptionWerCli.mjs \
+node --experimental-strip-types functions/qa/transcriptionWer.ts \
   "আজ বিকেলে আমাকে বাজারে যেতে হবে" \
   "আজ বিকেলে আমাকে বাজারে যেতে হবে"
 ```
@@ -89,7 +89,7 @@ The JSON output's `wordErrorRate` is a ratio; multiply it by 100 for a percentag
 The regression suite covers Bengali punctuation, Bengali-English code-switching, substitutions, deletions, insertions, empty references, and the input bound. Run it with:
 
 ```sh
-pnpm run test:vitest
+pnpm --filter @workspace/functions test
 ```
 
 ## Sign-off criteria

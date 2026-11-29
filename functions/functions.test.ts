@@ -1,5 +1,6 @@
 import assert from "node:assert";
 import test from "node:test";
+import "./qa/transcriptionWer.test.ts";
 // Node ESM imports require .js extension when pointing to typescript files
 import worker, { handleApiRequest } from "./api/[[path]].ts";
 import { handleDeveloperDataRequest } from "./api/developerData.ts";
