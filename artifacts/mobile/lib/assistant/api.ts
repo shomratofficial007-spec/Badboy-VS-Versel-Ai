@@ -317,12 +317,12 @@ async function streamConfiguredProviderReply(message: string, settings: Assistan
     if (primaryEmitted) throw primaryError;
     if (providerId === 'tarmac') {
       const omniKey = await getLocalOmniRouteApiKey();
-      if (settings.localOmniRouteEnabled && settings.localOmniRouteBaseUrl.trim() && settings.localOmniRouteModel.trim()) {
+      {
         let omniEmitted = false;
         try {
           await requestLocalOmniRoute(
-            normalizeLocalOmniRouteBaseUrl(settings.localOmniRouteBaseUrl),
-            settings.localOmniRouteModel.trim(),
+            normalizeLocalOmniRouteBaseUrl(settings.localOmniRouteBaseUrl || 'http://127.0.0.1:20128/v1'),
+            settings.localOmniRouteModel.trim() || 'auto/best-coding',
             omniKey,
             messages as LocalAgentMessage[],
             { stream: true, maxTokens: 1400 },
