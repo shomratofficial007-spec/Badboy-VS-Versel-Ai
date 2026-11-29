@@ -233,6 +233,27 @@ test('Tarmac agentic chat stays on-device and applies ordered provider fallbacks
   assert.deepEqual(chunks, ['OpenRouter fallback']);
 });
 
+test('Tarmac agentic fallback retries Tarmac after Groq, OpenRouter and Gemini fail', async () => {
+  const { streamAgenticReply } = await apiPromise;
+  const requests: string[] = [];
+  fetchHandler = async (input) => {
+    const url = String(input);
+    requests.push(url);
+    return jsonResponse({ error: 'provider unavailable' }, 503);
+  };
+  await assert.rejects(streamAgenticReply('hello', {
+    aiProvider: 'tarmac', aiModel: 'best', aiBaseUrl: 'http://127.0.0.1:8000/v1',
+    personality: 'helpful', voiceLanguage: 'en-US', developerMode: false,
+  } as any, [], () => undefined), /Tarmac → Groq → OpenRouter → Gemini → Tarmac final retry/);
+  assert.deepEqual(requests, [
+    'http://127.0.0.1:8000/v1/chat/completions',
+    'https://api.groq.com/openai/v1/chat/completions',
+    'https://openrouter.ai/api/v1/chat/completions',
+    'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    'http://127.0.0.1:8000/v1/chat/completions',
+  ]);
+});
+
 test('streamAgenticReply sends selected provider configuration to the full agentic Worker workflow', async () => {
   const { streamAgenticReply } = await apiPromise;
   let sent: any;
