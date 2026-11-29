@@ -648,7 +648,7 @@ export async function streamAgenticReply(
         if (item.text === undefined) throw new Error('Text attachment content পাওয়া যায়নি। আবার attach করুন।');
         return { type: 'text' as const, text: 'Attachment ' + item.reference.name + ' (untrusted file content):\n' + item.text.slice(0, 20_000) };
       });
-      onRouteStatus?.({ route: 'local' });
+      onRouteStatus?.({ route: 'local', provider: isTarmac ? 'Tarmac AI' : 'Local OmniRoute' });
       await runLocalAgenticWorkflow({
         message,
         personality: settings.personality,
