@@ -336,7 +336,7 @@ test('streamAgenticReply uses configured fallback only when primary fails before
   assert.deepEqual(chunks, ['fallback answer']);
 });
 
-test('Tarmac runs the on-device agentic workflow directly with the saved SecureStore key', async () => {
+test('Tarmac runs the on-device multi-agent workflow directly with the saved SecureStore key', async () => {
   const { streamAgenticReply } = await apiPromise;
   const calls: Array<{ url: string; auth: string | null; body: any }> = [];
   fetchHandler = async (input, init) => {
@@ -350,20 +350,34 @@ test('Tarmac runs the on-device agentic workflow directly with the saved SecureS
         'data: [DONE]\n\n',
       ]);
     }
-    return jsonResponse({ choices: [{ message: { role: 'assistant', content: 'Tarmac execution result', tool_calls: [] } }] });
+    const system = String(body.messages[0]?.content ?? '');
+    if (system.includes('Badboy Planner')) {
+      return jsonResponse({ choices: [{ message: { content: JSON.stringify({
+        goal: 'পরীক্ষা', steps: [{ id: '1', task: 'অনুরোধ বিশ্লেষণ', success_criteria: 'উত্তর প্রস্তুত' }], risks: [],
+      }) } }] });
+    }
+    if (system.includes('Badboy Tool Calling Agent')) {
+      return jsonResponse({ choices: [{ message: { role: 'assistant', content: 'Tarmac execution result', tool_calls: [] } }] });
+    }
+    if (system.includes('Badboy Reviewer')) {
+      return jsonResponse({ choices: [{ message: { role: 'assistant', content: 'Tarmac review passed' } }] });
+    }
+    throw new Error('Unexpected Tarmac agentic stage');
   };
   const chunks: string[] = [];
   const routes: any[] = [];
   await streamAgenticReply('hello', {
     aiProvider: 'tarmac', aiModel: 'best', aiBaseUrl: 'http://127.0.0.1:8000/v1',
-    localOmniRouteEnabled: false, personality: 'helpful', voiceLanguage: 'en-US', developerMode: false,
+    localOmniRouteEnabled: false, personality: 'helpful', voiceLanguage: 'en-US', developerMode: true,
   } as any, [], (chunk) => chunks.push(chunk), '', '', [], [], (status) => routes.push(status));
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 4);
   assert.ok(calls.every((call) => call.url === 'http://127.0.0.1:8000/v1/chat/completions'));
   assert.ok(calls.every((call) => call.auth === 'Bearer provider-key-test'));
   assert.ok(calls.every((call) => call.body.model === 'best'));
   assert.deepEqual(chunks, ['Tarmac agentic answer']);
   assert.equal(routes[0].provider, 'Tarmac AI');
+  assert.ok(calls.some((call) => String(call.body.messages[0]?.content).includes('Badboy Planner')));
+  assert.ok(calls.some((call) => String(call.body.messages[0]?.content).includes('Badboy Reviewer')));
 });
 test('streamAgenticReply runs every Agentic stage directly through Local OmniRoute and executes tools on-device', async () => {
   const { streamAgenticReply } = await apiPromise;
