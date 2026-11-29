@@ -61,7 +61,21 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
         if (!mounted) return;
         setMessagesState(state.messages);
         setMemories(state.memories);
-        setSettings({ ...DEFAULT_SETTINGS, ...state.settings, roadmap: { ...DEFAULT_SETTINGS.roadmap, ...state.settings.roadmap } });
+        const savedSettings = state.settings;
+        const shouldMigrateLegacyServer = savedSettings.aiProvider === 'server' &&
+          (savedSettings.aiModel === 'openrouter/free' || !savedSettings.aiModel) &&
+          !savedSettings.aiBaseUrl;
+        const mergedSettings = {
+          ...DEFAULT_SETTINGS,
+          ...savedSettings,
+          roadmap: { ...DEFAULT_SETTINGS.roadmap, ...savedSettings.roadmap },
+        };
+        if (shouldMigrateLegacyServer) {
+          mergedSettings.aiProvider = 'tarmac';
+          mergedSettings.aiModel = 'best';
+          mergedSettings.aiBaseUrl = 'http://127.0.0.1:8000/v1';
+        }
+        setSettings(mergedSettings);
         setStorageError(provisioningError ?? state.storageError ?? null);
         setReady(true);
       })
