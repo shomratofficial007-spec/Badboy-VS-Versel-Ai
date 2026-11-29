@@ -483,6 +483,32 @@ test("provider fallback retries temporary/model errors and only uses free model 
   }
 });
 
+test("fast chat starts the first-token deadline after upstream response headers arrive", async () => {
+  const original = globalThis.fetch;
+  let requests = 0;
+  globalThis.fetch = async (_input, init) => {
+    requests += 1;
+    const payload = JSON.parse(String(init?.body)) as { stream: boolean };
+    assert.equal(payload.stream, true);
+    // A slow connection is bounded by requestCompletion's 8-second connect timeout,
+    // but must not consume the separate 5-second stream first-token budget.
+    await new Promise((resolve) => setTimeout(resolve, 5_500));
+    return finalStream();
+  };
+  try {
+    const response = await handleAgenticAssistantRequest(
+      agentRequest({ message: "hello", mode: "single" }),
+      { OPENROUTER_API_KEY: "server-key" },
+    );
+    const body = await response.text();
+    assert.match(body, /চূড়ান্ত/);
+    assert.equal(requests, 1);
+    assert.doesNotMatch(body, /did not start responding quickly enough/i);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("fast chat retries a free model when the first model misses the first-token deadline", async () => {
   const attempted: Array<{ model: string; stream: boolean }> = [];
   globalThis.fetch = async (_input, init) => {
