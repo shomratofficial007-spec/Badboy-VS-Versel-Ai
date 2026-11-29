@@ -30,7 +30,7 @@ export function ProviderManagerSection() {
   const providerId = settings.aiProvider ?? 'server';
   const preset = AI_PROVIDER_PRESETS.find((item) => item.id === providerId);
   const [baseUrl, setBaseUrl] = useState(settings.aiBaseUrl || preset?.baseUrl || '');
-  const [model, setModel] = useState(settings.aiModel || 'openrouter/free');
+  const [model, setModel] = useState(settings.aiModel || (providerId === 'tarmac' ? 'best' : 'openrouter/free'));
   const [keyDraft, setKeyDraft] = useState('');
   const [keyConfigured, setKeyConfigured] = useState(false);
   const [models, setModels] = useState<string[]>([]);
@@ -64,7 +64,7 @@ export function ProviderManagerSection() {
 
   useEffect(() => {
     setBaseUrl(settings.aiBaseUrl || preset?.baseUrl || '');
-    setModel(settings.aiModel || '');
+    setModel(settings.aiModel || (providerId === 'tarmac' ? 'best' : ''));
     setKeyDraft('');
     setModels([]);
     setError('');
