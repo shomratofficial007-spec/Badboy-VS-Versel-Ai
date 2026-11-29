@@ -337,6 +337,36 @@ test('streamAgenticReply uses configured fallback only when primary fails before
   assert.deepEqual(chunks, ['fallback answer']);
 });
 
+test('Tarmac runs the on-device agentic workflow directly with the saved SecureStore key', async () => {
+  const { streamAgenticReply } = await apiPromise;
+  const calls: Array<{ url: string; auth: string | null; body: any }> = [];
+  fetchHandler = async (input, init) => {
+    const body = JSON.parse(String(init?.body));
+    const url = String(input);
+    const auth = new Headers(init?.headers).get('Authorization');
+    calls.push({ url, auth, body });
+    if (body.stream) {
+      return streamResponse([
+        'data: {"choices":[{"delta":{"content":"Tarmac agentic answer"}}]}\n\n',
+        'data: [DONE]\\n\\n',
+      ]);
+    }
+    return jsonResponse({ choices: [{ message: { role: 'assistant', content: 'Tarmac execution result', tool_calls: [] } }] });
+  };
+  const chunks: string[] = [];
+  const routes: any[] = [];
+  await streamAgenticReply('hello', {
+    aiProvider: 'tarmac', aiModel: 'best', aiBaseUrl: 'http://127.0.0.1:8000/v1',
+    localOmniRouteEnabled: false, personality: 'helpful', voiceLanguage: 'en-US', developerMode: false,
+  } as any, [], (chunk) => chunks.push(chunk), '', '', [], [], (status) => routes.push(status));
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every((call) => call.url === 'http://127.0.0.1:8000/v1/chat/completions'));
+  assert.ok(calls.every((call) => call.auth === 'Bearer provider-key-test'));
+  assert.ok(calls.every((call) => call.body.model === 'best'));
+        'data: {"choices":[{"delta":{"content":"Tarmac agentic answer"}}]}\n\n',
+  assert.equal(routes[0].provider, 'Tarmac AI');
+});
+
 test('streamAgenticReply runs every Agentic stage directly through Local OmniRoute and executes tools on-device', async () => {
   const { streamAgenticReply } = await apiPromise;
   const requests: Array<{ url: string; auth: string | null; body: any }> = [];
