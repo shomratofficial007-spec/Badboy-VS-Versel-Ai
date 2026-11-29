@@ -29,7 +29,7 @@ export type DeveloperEngineMode = 'native' | 'copilot' | 'auto';
 export type ThemeName = 'badboy' | 'neon' | 'ocean' | 'purple' | 'emerald' | 'sunset' | 'light';
 
 export interface AssistantSettings {
-  /** Selected provider; server preserves the existing owner-managed OpenRouter route. */
+  /** Selected provider; Tarmac is the default on-device provider. */
   aiProvider: 'server' | 'tarmac' | 'openai' | 'openrouter' | 'gemini' | 'groq' | 'together' | 'cerebras' | 'sambanova' | 'mistral' | 'cloudflare' | 'cohere' | 'nvidia' | 'custom';
   aiModel: string;
   aiBaseUrl: string;
@@ -54,9 +54,7 @@ export interface AssistantSettings {
   floatingAssistantEnabled: boolean;
   autoSubmitVoice: boolean;
   voiceLanguage: string;
-  /** Installed device/browser TTS voice; null uses the default/cloud voice. */
   voiceIdentifier?: string | null;
-  /** Last selected installed TTS voice for each language family (e.g. en, bn). */
   voiceIdentifiersByLanguage?: Record<string, string>;
   roadmap: {
     webDevelopment: boolean;
@@ -75,9 +73,9 @@ export interface AssistantSettings {
 }
 
 export const DEFAULT_SETTINGS: AssistantSettings = {
-  aiProvider: 'server',
-  aiModel: 'openrouter/free',
-  aiBaseUrl: '',
+  aiProvider: 'tarmac',
+  aiModel: 'best',
+  aiBaseUrl: 'http://127.0.0.1:8000/v1',
   aiFallbackProvider: 'none',
   aiFallbackModel: '',
   localOmniRouteEnabled: false,
