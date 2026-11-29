@@ -111,7 +111,7 @@ export function ProviderManagerSection() {
     try {
       const tarmacBaseUrl = providerId === 'tarmac' ? normalizeTarmacBaseUrl(baseUrl || preset?.baseUrl || '') : '';
       const tarmacModel = model.trim() || 'best';
-      if (providerId === 'tarmac' && !/^[\\w./:-]{1,200}$/.test(tarmacModel)) {
+      if (providerId === 'tarmac' && !/^[\w./:-]{1,200}$/.test(tarmacModel)) {
         throw new Error('Tarmac Model ID সঠিক নয়।');
       }
       await saveProviderApiKey(providerId, keyDraft);
