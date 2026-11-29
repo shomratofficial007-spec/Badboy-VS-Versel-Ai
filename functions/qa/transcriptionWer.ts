@@ -17,10 +17,10 @@ function tokenizeTranscript(value: string): string[] {
   const normalized = value
     .normalize("NFC")
     .toLowerCase()
-    .replace(/[^\\p{L}\\p{M}\\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 
-  return normalized ? normalized.split(/\\s+/u) : [];
+  return normalized ? normalized.split(/\s+/u) : [];
 }
 
 /**
@@ -40,7 +40,7 @@ export function calculateWordErrorRate(
     hypothesisWords.length > MAX_TRANSCRIPT_WORDS
   ) {
     throw new RangeError(
-      `Each transcript must contain at most ${MAX_TRANSCRIPT_WORDS} normalized words.`,
+      "Each transcript must contain at most " + MAX_TRANSCRIPT_WORDS + " normalized words.",
     );
   }
 
