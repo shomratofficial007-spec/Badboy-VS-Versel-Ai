@@ -7,6 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { readLocalState, persistMessages, persistSettings, removeMemoryNote, storeMemoryNote, updateMemoryNote } from '@/lib/assistant/storage';
+import { ensureTarmacProviderConfigured } from '@/lib/assistant/providerSettings';
 import { DEFAULT_SETTINGS, type AssistantSettings, type ChatMessage, type MemoryNote } from '@/lib/assistant/types';
 
 interface AssistantContextValue {
@@ -50,8 +51,8 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    readLocalState()
-      .then((state) => {
+    Promise.all([readLocalState(), ensureTarmacProviderConfigured()])
+      .then(([state]) => {
         if (!mounted) return;
         setMessagesState(state.messages);
         setMemories(state.memories);
