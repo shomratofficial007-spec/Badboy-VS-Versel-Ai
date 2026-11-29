@@ -206,6 +206,33 @@ test('selected provider falls back when it accepts a request but does not emit a
   assert.deepEqual(chunks, ['fast fallback']);
 });
 
+test('Tarmac agentic chat stays on-device and applies ordered provider fallbacks before final Tarmac retry', async () => {
+  const { streamAgenticReply } = await apiPromise;
+  const requests: string[] = [];
+  fetchHandler = async (input, init) => {
+    const url = String(input);
+    requests.push(url);
+    if (url.startsWith('http://127.0.0.1:8000')) return jsonResponse({ error: 'Tarmac unavailable' }, 503);
+    if (url.startsWith('https://api.groq.com')) return jsonResponse({ error: 'Groq unavailable' }, 503);
+    if (url.startsWith('https://openrouter.ai')) return streamResponse([
+      'data: {"choices":[{"delta":{"content":"OpenRouter fallback"}}]}\\n\\n',
+      'data: [DONE]\\n\\n',
+    ]);
+    throw new Error('Unexpected route: ' + url);
+  };
+  const chunks: string[] = [];
+  await streamAgenticReply('hello', {
+    aiProvider: 'tarmac', aiModel: 'best', aiBaseUrl: 'http://127.0.0.1:8000/v1',
+    personality: 'helpful', voiceLanguage: 'en-US', developerMode: false,
+  } as any, [], (chunk) => chunks.push(chunk));
+  assert.deepEqual(requests, [
+    'http://127.0.0.1:8000/v1/chat/completions',
+    'https://api.groq.com/openai/v1/chat/completions',
+    'https://openrouter.ai/api/v1/chat/completions',
+  ]);
+  assert.deepEqual(chunks, ['OpenRouter fallback']);
+});
+
 test('streamAgenticReply sends selected provider configuration to the full agentic Worker workflow', async () => {
   const { streamAgenticReply } = await apiPromise;
   let sent: any;
