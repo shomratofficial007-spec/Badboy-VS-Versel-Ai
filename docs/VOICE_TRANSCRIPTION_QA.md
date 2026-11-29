@@ -74,6 +74,24 @@ For a quantitative comparison, optionally calculate word error rate (WER):
 
 Compare normalized words and report punctuation/capitalization separately. Do not invent a pass percentage: retain the exact transcript and have the owner review any meaning-changing substitutions.
 
+### Local WER calculator
+
+Use the repository helper to calculate substitutions, deletions, insertions, and the WER ratio for a reference utterance and its transcript:
+
+```sh
+node --experimental-strip-types functions/qa/transcriptionWer.ts \
+  "আজ বিকেলে আমাকে বাজারে যেতে হবে" \
+  "আজ বিকেলে আমাকে বাজারে যেতে হবে"
+```
+
+The JSON output's `wordErrorRate` is a ratio; multiply it by 100 for a percentage. It is `null` when the reference contains no words, because a percentage cannot be defined with a zero-word denominator. Punctuation and repeated whitespace are normalized, while Bengali combining marks, letters, and numerals are retained. Each input is limited to 2,000 normalized words to bound alignment memory.
+
+The regression suite covers Bengali punctuation, Bengali-English code-switching, substitutions, deletions, insertions, empty references, and the input bound. Run it with:
+
+```sh
+pnpm --filter @workspace/functions test
+```
+
 ## Sign-off criteria
 
 - Bengali speech remains in Bengali script and is not translated or summarized.
