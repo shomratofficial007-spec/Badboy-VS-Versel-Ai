@@ -316,6 +316,24 @@ async function streamConfiguredProviderReply(message: string, settings: Assistan
   } catch (primaryError) {
     if (primaryEmitted) throw primaryError;
     if (providerId === 'tarmac') {
+      const omniKey = await getLocalOmniRouteApiKey();
+      if (settings.localOmniRouteEnabled && settings.localOmniRouteBaseUrl.trim() && settings.localOmniRouteModel.trim()) {
+        let omniEmitted = false;
+        try {
+          await requestLocalOmniRoute(
+            normalizeLocalOmniRouteBaseUrl(settings.localOmniRouteBaseUrl),
+            settings.localOmniRouteModel.trim(),
+            omniKey,
+            messages as LocalAgentMessage[],
+            { stream: true, maxTokens: 1400 },
+            (chunk) => { omniEmitted = true; onChunk(chunk); },
+          );
+          return;
+        } catch (omniError) {
+          if (omniEmitted) throw omniError;
+          console.warn('Local OmniRoute fallback failed before output:', omniError);
+        }
+      }
       const fallbacks = [
         { id: 'groq', model: 'openai/gpt-oss-20b' },
         { id: 'openrouter', model: 'openrouter/free' },
@@ -714,13 +732,21 @@ export async function streamAgenticReply(
         enabledPlugins: enabledPluginIds,
         attachments: localAttachmentParts,
         requestCompletion: async (messages, options) => {
-          const result = isTarmac ? await requestTarmacWithFallback(localModel, localKey, messages, options ?? {}) : await requestLocalOmniRoute(baseUrl, localModel, localKey, messages, options ?? {});
+          const result = isTarmac ? await requestTarmacWithFallback(localModel, localKey, messages, options ?? {}, undefined, {
+            baseUrl: normalizeLocalOmniRouteBaseUrl(settings.localOmniRouteBaseUrl || 'http://127.0.0.1:20128/v1'),
+            model: settings.localOmniRouteModel.trim() || 'auto/best-coding',
+            apiKey: await getLocalOmniRouteApiKey(),
+          }) : await requestLocalOmniRoute(baseUrl, localModel, localKey, messages, options ?? {});
           if (!result) throw new Error('Local OmniRoute returned no completion.');
           return result;
         },
         executeTool: executeLocalAgentTool,
         streamFinal: async (messages, onText, maxTokens) => {
-          if (isTarmac) await requestTarmacWithFallback(localModel, localKey, messages, { stream: true, maxTokens }, onText);
+          if (isTarmac) await requestTarmacWithFallback(localModel, localKey, messages, { stream: true, maxTokens }, onText, {
+            baseUrl: normalizeLocalOmniRouteBaseUrl(settings.localOmniRouteBaseUrl || 'http://127.0.0.1:20128/v1'),
+            model: settings.localOmniRouteModel.trim() || 'auto/best-coding',
+            apiKey: await getLocalOmniRouteApiKey(),
+          });
           else await requestLocalOmniRoute(baseUrl, localModel, localKey, messages, { stream: true, maxTokens }, onText);
         },
         onChunk: (chunk) => { localEmitted = true; onChunk(chunk); },
