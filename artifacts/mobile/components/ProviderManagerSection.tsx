@@ -10,6 +10,7 @@ import {
   getProviderApiKey,
   saveProviderApiKey,
   normalizeProviderBaseUrl,
+  normalizeTarmacBaseUrl,
   type AIProviderId,
   saveLocalOmniRouteApiKey,
   getLocalOmniRouteApiKey,
@@ -194,7 +195,7 @@ export function ProviderManagerSection() {
 
   const saveSelection = () => {
     try {
-      const normalizedBaseUrl = providerId === 'server' ? '' : normalizeProviderBaseUrl(baseUrl);
+      const normalizedBaseUrl = providerId === 'server' ? '' : providerId === 'tarmac' ? normalizeTarmacBaseUrl(baseUrl) : normalizeProviderBaseUrl(baseUrl);
       if (fallbackProvider !== 'none' && (providerId === 'server' || fallbackProvider === providerId || !fallbackModel.trim() || !fallbackKeyConfigured)) {
         throw new Error('Fallback চালাতে আলাদা Provider, Model এবং সেই Provider-এর Secure Storage API Key প্রয়োজন।');
       }
