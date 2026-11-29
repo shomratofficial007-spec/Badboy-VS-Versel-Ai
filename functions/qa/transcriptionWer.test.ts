@@ -107,7 +107,7 @@ test("formats a local CLI result and reports usage errors", () => {
   );
 
   assert.equal(status, 0);
-  assert.deepEqual(errors, []);
+  assert.equal(errors.length, 0);
   assert.equal(JSON.parse(output[0]).deletions, 1);
 
   const usageStatus = runTranscriptionWerCli(
