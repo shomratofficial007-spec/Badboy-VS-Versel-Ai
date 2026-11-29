@@ -362,10 +362,9 @@ test('Tarmac runs the on-device agentic workflow directly with the saved SecureS
   assert.ok(calls.every((call) => call.url === 'http://127.0.0.1:8000/v1/chat/completions'));
   assert.ok(calls.every((call) => call.auth === 'Bearer provider-key-test'));
   assert.ok(calls.every((call) => call.body.model === 'best'));
-        'data: {"choices":[{"delta":{"content":"Tarmac agentic answer"}}]}\n\n',
+  assert.deepEqual(chunks, ['Tarmac agentic answer']);
   assert.equal(routes[0].provider, 'Tarmac AI');
 });
-
 test('streamAgenticReply runs every Agentic stage directly through Local OmniRoute and executes tools on-device', async () => {
   const { streamAgenticReply } = await apiPromise;
   const requests: Array<{ url: string; auth: string | null; body: any }> = [];
