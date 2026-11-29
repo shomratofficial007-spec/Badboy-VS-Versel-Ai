@@ -98,7 +98,7 @@ export function ProviderManagerSection() {
     updateSettings({
       aiProvider: id,
       aiBaseUrl: nextBaseUrl,
-      aiModel: id === 'server' ? 'openrouter/free' : '',
+      aiModel: id === 'server' ? 'openrouter/free' : id === 'tarmac' ? 'best' : '',
     });
     setBaseUrl(nextBaseUrl);
     setModel(id === 'server' ? 'openrouter/free' : '');
@@ -212,7 +212,7 @@ export function ProviderManagerSection() {
         <Feather name="cpu" size={18} color={colors.primary} />
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: '800' }}>AI Provider Manager</Text>
-          <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Provider, Model, API Key ও নিজের Proxy নির্বাচন করুন</Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Tarmac AI local endpoint: http://127.0.0.1:8000/v1 · Model: best</Text>
         </View>
       </View>
       <View style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 12, gap: 8 }}>
