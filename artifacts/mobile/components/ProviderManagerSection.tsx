@@ -10,6 +10,7 @@ import {
   getProviderApiKey,
   saveProviderApiKey,
   normalizeProviderBaseUrl,
+  normalizeTarmacBaseUrl,
   type AIProviderId,
   saveLocalOmniRouteApiKey,
   getLocalOmniRouteApiKey,
@@ -29,7 +30,7 @@ export function ProviderManagerSection() {
   const providerId = settings.aiProvider ?? 'server';
   const preset = AI_PROVIDER_PRESETS.find((item) => item.id === providerId);
   const [baseUrl, setBaseUrl] = useState(settings.aiBaseUrl || preset?.baseUrl || '');
-  const [model, setModel] = useState(settings.aiModel || 'openrouter/free');
+  const [model, setModel] = useState(settings.aiModel || (providerId === 'tarmac' ? 'best' : 'openrouter/free'));
   const [keyDraft, setKeyDraft] = useState('');
   const [keyConfigured, setKeyConfigured] = useState(false);
   const [models, setModels] = useState<string[]>([]);
@@ -63,7 +64,7 @@ export function ProviderManagerSection() {
 
   useEffect(() => {
     setBaseUrl(settings.aiBaseUrl || preset?.baseUrl || '');
-    setModel(settings.aiModel || '');
+    setModel(settings.aiModel || (providerId === 'tarmac' ? 'best' : ''));
     setKeyDraft('');
     setModels([]);
     setError('');
@@ -97,10 +98,10 @@ export function ProviderManagerSection() {
     updateSettings({
       aiProvider: id,
       aiBaseUrl: nextBaseUrl,
-      aiModel: id === 'server' ? 'openrouter/free' : '',
+      aiModel: id === 'server' ? 'openrouter/free' : id === 'tarmac' ? 'best' : '',
     });
     setBaseUrl(nextBaseUrl);
-    setModel(id === 'server' ? 'openrouter/free' : '');
+    setModel(id === 'server' ? 'openrouter/free' : id === 'tarmac' ? 'best' : '');
   };
 
   const saveKey = async () => {
@@ -108,8 +109,18 @@ export function ProviderManagerSection() {
     setBusy(true);
     setError('');
     try {
+      const tarmacBaseUrl = providerId === 'tarmac' ? normalizeTarmacBaseUrl(baseUrl || preset?.baseUrl || '') : '';
+      const tarmacModel = model.trim() || 'best';
+      if (providerId === 'tarmac' && !/^[\w./:-]{1,200}$/.test(tarmacModel)) {
+        throw new Error('Tarmac Model ID সঠিক নয়।');
+      }
       await saveProviderApiKey(providerId, keyDraft);
       setKeyConfigured(true);
+      if (providerId === 'tarmac') {
+        updateSettings({ aiProvider: 'tarmac', aiBaseUrl: tarmacBaseUrl, aiModel: tarmacModel });
+        setBaseUrl(tarmacBaseUrl);
+        setModel(tarmacModel);
+      }
       if (providerId === 'openrouter') setFreeBackupKeyConfigured(true);
       setKeyDraft('');
       Alert.alert('সংরক্ষিত', 'API Key ফোনের Secure Storage-এ সংরক্ষণ হয়েছে।');
@@ -194,7 +205,7 @@ export function ProviderManagerSection() {
 
   const saveSelection = () => {
     try {
-      const normalizedBaseUrl = providerId === 'server' ? '' : normalizeProviderBaseUrl(baseUrl);
+      const normalizedBaseUrl = providerId === 'server' ? '' : providerId === 'tarmac' ? normalizeTarmacBaseUrl(baseUrl) : normalizeProviderBaseUrl(baseUrl);
       if (fallbackProvider !== 'none' && (providerId === 'server' || fallbackProvider === providerId || !fallbackModel.trim() || !fallbackKeyConfigured)) {
         throw new Error('Fallback চালাতে আলাদা Provider, Model এবং সেই Provider-এর Secure Storage API Key প্রয়োজন।');
       }
@@ -211,7 +222,7 @@ export function ProviderManagerSection() {
         <Feather name="cpu" size={18} color={colors.primary} />
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: '800' }}>AI Provider Manager</Text>
-          <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Provider, Model, API Key ও নিজের Proxy নির্বাচন করুন</Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>{providerId === 'tarmac' ? 'On-device Tarmac · http://127.0.0.1:8000/v1 · Model: best' : 'Provider, Model, API Key ও নিজের Proxy নির্বাচন করুন'}</Text>
         </View>
       </View>
       <View style={{ borderTopWidth: 1, borderColor: colors.border, paddingTop: 12, gap: 8 }}>
@@ -263,7 +274,7 @@ export function ProviderManagerSection() {
         <>
           <Text style={{ color: colors.foreground, fontWeight: '700', fontSize: 13 }}>API Base URL / Proxy Endpoint</Text>
           <TextInput value={baseUrl} onChangeText={setBaseUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://api.example.com/v1" placeholderTextColor={colors.mutedForeground} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 11, color: colors.foreground, fontSize: 13 }} />
-          <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>{['cloudflare', 'cohere', 'nvidia'].includes(providerId) ? (providerId === 'cloudflare' ? 'Cloudflare Workers AI Base URL-এ Account ID যুক্ত করুন: https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1 । Model ID হাতে লিখুন।' : 'এই Provider-এর Model ID হাতে লিখুন। Chat request Cloudflare Worker-এর মাধ্যমে যাবে; Worker API Key সংরক্ষণ করে না।') : 'OpenAI-compatible HTTPS endpoint প্রয়োজন। Chat ও model-list request Cloudflare Worker-এর মাধ্যমে যাবে; Worker API Key সংরক্ষণ করে না। Custom proxy-তে localhost বা private IP ব্যবহার করা যাবে না.'}</Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>{['cloudflare', 'cohere', 'nvidia'].includes(providerId) ? (providerId === 'cloudflare' ? 'Cloudflare Workers AI Base URL-এ Account ID যুক্ত করুন: https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1 । Model ID হাতে লিখুন।' : 'এই Provider-এর Model ID হাতে লিখুন। Chat request Cloudflare Worker-এর মাধ্যমে যাবে; Worker API Key সংরক্ষণ করে না।') : providerId === 'tarmac' ? 'Tarmac request সরাসরি এই ফোনের 127.0.0.1:8000 service-এ যাবে; Cloudflare Worker-এ API Key বা localhost request পাঠানো হবে না.' : 'OpenAI-compatible HTTPS endpoint প্রয়োজন। Chat ও model-list request Cloudflare Worker-এর মাধ্যমে যাবে; Worker API Key সংরক্ষণ করে না। Custom proxy-তে localhost বা private IP ব্যবহার করা যাবে না.'}</Text>
           <Text style={{ color: colors.foreground, fontWeight: '700', fontSize: 13 }}>API Key</Text>
           <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, flexDirection: 'row', alignItems: 'center', paddingRight: 10 }}>
             <TextInput value={keyDraft} onChangeText={setKeyDraft} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={keyConfigured ? 'Saved key আছে • নতুন Key দিলে replace হবে' : 'Paste your provider API key'} placeholderTextColor={colors.mutedForeground} style={{ flex: 1, padding: 11, color: colors.foreground, fontSize: 13 }} />
@@ -295,7 +306,7 @@ export function ProviderManagerSection() {
         <Text style={{ color: colors.foreground, fontWeight: '800', fontSize: 13 }}>Multi-AI Fallback Routing</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>External Primary provider unavailable হলে প্রথম উত্তর আসার আগেই বিকল্প Provider-এ চেষ্টা করবে। Server AI-এর fallback তার নিজস্ব server routing দিয়ে নিয়ন্ত্রিত। উত্তর আংশিক আসার পর fallback হবে না, যাতে duplicate reply না হয়।</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {[{ id: 'none', label: 'Off' }, ...AI_PROVIDER_PRESETS.filter((item) => item.id !== 'custom' && item.id !== 'cloudflare').map((item) => ({ id: item.id, label: item.label }))].map((item) => {
+          {[{ id: 'none', label: 'Off' }, ...AI_PROVIDER_PRESETS.filter((item) => item.id !== 'custom' && item.id !== 'cloudflare' && item.id !== 'tarmac').map((item) => ({ id: item.id, label: item.label }))].map((item) => {
             const selected = fallbackProvider === item.id;
             return <Pressable key={item.id} onPress={() => setFallbackProvider(item.id as typeof fallbackProvider)} disabled={providerId === 'server' && item.id !== 'none'} style={{ minHeight: 36, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.secondary : colors.background, justifyContent: 'center', opacity: providerId === 'server' && item.id !== 'none' ? 0.4 : 1 }}><Text style={{ color: selected ? colors.primary : colors.foreground, fontSize: 11, fontWeight: selected ? '800' : '600' }}>{item.label}</Text></Pressable>;
           })}
@@ -309,7 +320,7 @@ export function ProviderManagerSection() {
       <Pressable onPress={saveSelection} disabled={(providerId !== 'server' && (!model.trim() || !baseUrl.trim() || !keyConfigured)) || (fallbackProvider !== 'none' && (providerId === 'server' || fallbackProvider === providerId || !fallbackModel.trim() || !fallbackKeyConfigured))} style={{ minHeight: 44, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', opacity: ((providerId !== 'server' && (!model.trim() || !baseUrl.trim() || !keyConfigured)) || (fallbackProvider !== 'none' && (fallbackProvider === providerId || !fallbackModel.trim() || !fallbackKeyConfigured))) ? 0.45 : 1 }}>
         <Text style={{ color: colors.primaryForeground, fontWeight: '800' }}>Save Provider & Model</Text>
       </Pressable>
-      <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>API Key শুধু এই Provider-এর জন্য ফোনের Secure Storage-এ রাখা হয়। Chat ও model-list request Owner Login যাচাইয়ের পর Cloudflare Worker-এর মাধ্যমে নির্বাচিত HTTPS provider/proxy-তে যায়; Worker Key persist বা application log করে না। Owner Token provider-এর কাছে পাঠানো হয় না। Server AI mode-এ Agent tools থাকে; custom provider mode-এ OpenAI-compatible text chat ব্যবহৃত হয়।</Text>
+      <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>{providerId === 'tarmac' ? 'Tarmac API Key শুধু ফোনের Secure Storage-এ থাকে। Chat ও Agentic request সরাসরি এই ফোনের Tarmac service-এ যায়; Cloudflare Worker-এ Key পাঠানো হয় না। Groq → OpenRouter free → Gemini → Tarmac final retry স্বয়ংক্রিয়।' : 'API Key শুধু এই Provider-এর জন্য ফোনের Secure Storage-এ রাখা হয়। Chat ও model-list request Owner Login যাচাইয়ের পর Cloudflare Worker-এর মাধ্যমে নির্বাচিত HTTPS provider/proxy-তে যায়; Worker Key persist বা application log করে না। Owner Token provider-এর কাছে পাঠানো হয় না। Server AI mode-এ Agent tools থাকে; custom provider mode-এ OpenAI-compatible text chat ব্যবহৃত হয়.'}</Text>
     </View>
   );
 }

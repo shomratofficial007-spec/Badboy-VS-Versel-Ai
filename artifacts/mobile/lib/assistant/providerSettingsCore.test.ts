@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeProviderBaseUrl, parseProviderModelIds } from './providerSettingsCore';
+import { normalizeProviderBaseUrl, normalizeTarmacBaseUrl, parseProviderModelIds } from './providerSettingsCore';
 
 test('provider base URLs require HTTPS and strip trailing slashes', () => {
   assert.equal(normalizeProviderBaseUrl('https://api.example.com/v1/'), 'https://api.example.com/v1');
@@ -10,6 +10,15 @@ test('provider base URLs require HTTPS and strip trailing slashes', () => {
   assert.throws(() => normalizeProviderBaseUrl('https://127.0.0.1/v1'), /public HTTPS hostname/);
   assert.throws(() => normalizeProviderBaseUrl('https://api.example.com:8443/v1'), /port 443/);
   assert.throws(() => normalizeProviderBaseUrl('https://user:pass@api.example.com/v1'), /username/);
+});
+
+test('Tarmac accepts only the configured on-device loopback endpoint', () => {
+  assert.equal(normalizeTarmacBaseUrl('http://127.0.0.1:8000/v1/'), 'http://127.0.0.1:8000/v1');
+  assert.equal(normalizeTarmacBaseUrl('http://localhost:8000/v1'), 'http://127.0.0.1:8000/v1');
+  assert.equal(normalizeTarmacBaseUrl('http://[::1]:8000/v1'), 'http://127.0.0.1:8000/v1');
+  assert.throws(() => normalizeTarmacBaseUrl('http://192.168.1.2:8000/v1'), /local endpoint/);
+  assert.throws(() => normalizeTarmacBaseUrl('http://example.com:8000/v1'), /local endpoint/);
+  assert.throws(() => normalizeTarmacBaseUrl('https://127.0.0.1:8000/v1'), /local endpoint/);
 });
 
 test('provider model parser filters invalid IDs, removes duplicates and caps output', () => {
