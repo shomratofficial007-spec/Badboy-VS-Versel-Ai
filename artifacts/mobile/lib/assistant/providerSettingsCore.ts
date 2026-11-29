@@ -27,7 +27,7 @@ export function normalizeTarmacBaseUrl(value: string): string {
   const host = parsed.hostname.toLowerCase();
   if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(host) ||
     parsed.port !== '8000' || parsed.username || parsed.password || parsed.search || parsed.hash ||
-    parsed.pathname.replace(/\\/+$/, '') !== '/v1') {
+    parsed.pathname.replace(/\/+$/, '') !== '/v1') {
     throw new Error('Tarmac-এর জন্য শুধু http://127.0.0.1:8000/v1 local endpoint অনুমোদিত।');
   }
   return 'http://127.0.0.1:8000/v1';
