@@ -213,9 +213,10 @@ test('Tarmac agentic chat stays on-device and applies ordered provider fallbacks
   fetchHandler = async (input, init) => {
     const url = String(input);
     requests.push(url);
-    if (url.startsWith('http://127.0.0.1:8000')) return jsonResponse({ error: 'Tarmac unavailable' }, 503);
-    if (url.startsWith('https://api.groq.com')) return jsonResponse({ error: 'Groq unavailable' }, 503);
-    if (url.startsWith('https://openrouter.ai')) return streamResponse([
+    const origin = new URL(url).origin;
+    if (origin === 'http://127.0.0.1:8000') return jsonResponse({ error: 'Tarmac unavailable' }, 503);
+    if (origin === 'https://api.groq.com') return jsonResponse({ error: 'Groq unavailable' }, 503);
+    if (origin === 'https://openrouter.ai') return streamResponse([
       'data: {"choices":[{"delta":{"content":"OpenRouter fallback"}}]}\n\n',
       'data: [DONE]\n\n',
     ]);
