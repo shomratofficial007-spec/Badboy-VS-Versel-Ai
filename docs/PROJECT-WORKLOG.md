@@ -42,7 +42,24 @@ These are explicit requirements, not optional cleanup:
 
 Do not simply delete files by name. First trace imports, workspace membership, build scripts, lockfile references, CI workflows, docs, API callers, and shared code. Move/reuse shared logic in the Worker where required, then remove the alternate runtime. Regenerate the pnpm lockfile with pnpm and verify the complete workspace.
 
-## 4. Verified baseline observations (main at audit start)
+## Current verified state — 2026-11-29
+
+This section supersedes the historical baseline and checklist below. It reflects the default branch and repository evidence inspected for this audit.
+
+- **Default branch:** `main`, inspected at `ca34a515527a4b17eec99431bc633e94588ac2d4`.
+- **Canonical backend:** root `wrangler.json` points to `functions/api/[[path]].ts`, serves `artifacts/mobile/dist`, and binds D1 as `AGENT_DB` to `badboy-agent-db`.
+- **Cloudflare-only tree verification:** the inspected main tree contains only the root `wrangler.json`; it does not contain `netlify.toml`, `netlify/functions/`, `artifacts/api-server/`, `artifacts/mobile/wrangler.json`, `lib/db/`, or `scripts/post-merge.sh`. The root Worker entry remains present.
+- **Migration history:** PR #123 (architecture/worklog) merged on 2026-11-21. PR #122 was closed unmerged. PRs #140 and #141 merged on 2026-11-28; the current main commit has the PR #141 merge commit as its parent.
+- **Open PRs observed before this worklog refresh:** [#139](https://github.com/shomratofficial007-spec/Badboy-VS-Versel-Ai/pull/139), [#142](https://github.com/shomratofficial007-spec/Badboy-VS-Versel-Ai/pull/142), and [#143](https://github.com/shomratofficial007-spec/Badboy-VS-Versel-Ai/pull/143).
+  - PR #139 head `d444c7360c9df65f56fe2cf166e6860e68b12caf`: all required CI, build, test, coverage, and security checks were completed successfully on that exact head. Physical Android voice/transcription validation remains unverified; do not infer device-level speech accuracy from CI.
+  - PR #142 current head `f42d1bed3d06605177b48140b5f804b544e9713d`: adds a local Bengali/Bengali-English WER QA utility. The earlier `e3fb844` head failed SonarCloud's new-code coverage gate at 77.1% because c8 did not collect the Vitest worker tests; the tests were moved to Node's test runner and imported by `functions/functions.test.ts`. The intermediate `c7793a3` head also exposed a TypeScript assertion-narrowing error, fixed by checking `errors.length` instead of asserting equality with an empty array. The latest head's checks are running; it is not merge-ready until coverage and all other required checks pass.
+  - PR #143 head `de9573976548245b87c88db345343c7254221cc1`: wires the existing upstream-abort regression tests into the functions test command and SonarCloud coverage process. Checks were still running at the audit snapshot.
+- **Test inventory finding:** `functions/api/upstreamAbort.test.ts` existed but was absent from both the functions package test script and SonarCloud's c8 test list. PR #143 addresses this; verify the exact latest SHA before considering it resolved.
+- **Production-operation guardrails:** no production deploy, remote D1 migration, secret change, release, or PR merge was performed during this audit. `.github/workflows/deploy-cloudflare.yml` is configured to deploy production on pushes to `main`. `.github/workflows/migrate-production-d1.yml` is manual and requires a boolean confirmation. However, `.github/workflows/initialize-production-d1-migration-tracking.yml` also has a push trigger limited to changes to that workflow file and creates the production `d1_migrations` metadata table. That conditional production write is a configuration risk requiring explicit owner review before any change or execution.
+- **Access limitations:** GitHub branch-protection details returned 403 (integration permission denied); Dependabot/code-scanning alert inventory endpoints were not accessible through the available GitHub fetch action. Do not claim branch protection or alert inventory was independently verified.
+
+## 4. Historical baseline observations (main at audit start, 2026-11-20; superseded)
+
 
 Baseline commit inspected: `0664e673f145249e0ff2ff9b6d76c8145cb7d2b2`.
 
@@ -65,13 +82,15 @@ Baseline commit inspected: `0664e673f145249e0ff2ff9b6d76c8145cb7d2b2`.
 - `artifacts/mobile/wrangler.json` separately names `voice-memory-assistant-net`.
 - `PORTABLE-DEPLOYMENT.md` contains conflicting Netlify, Express, Pages, and Worker instructions.
 
-## 5. Previous PR/work history — verified status
+## 5. PR history — verified status
 
-- **PR #122** (`fix(security): require owner token on Netlify and Express APIs`) was found open during this audit. The owner then explicitly directed that Netlify Functions and Express be removed entirely. PR #122 was **closed without merging** because it hardens runtimes that are out of scope. Do not reopen or merge it.
-- Earlier chat messages mentioned Jarvis work in PR #119 and a revert in PR #121. Those claims have not yet been independently re-audited against the complete PR diffs and current main tree. Treat Jarvis restoration as **unverified/open investigation**, not as a completed finding.
-- Earlier chat mentioned PR #120 Required Validation failing while other checks passed. The workflow evidence observed during this audit supports that this particular run had a Required Validation failure; the underlying failure cause still needs full log inspection and reproduction.
+- **PR #122** (`fix(security): require owner token on Netlify and Express APIs`) was closed without merging after the owner directed removal of the alternate runtimes. It remains closed; do not reopen or merge it.
+- **PR #123** (Project Worklog & Cloudflare-Only Architecture) was merged on 2026-11-21. Its architecture decision is reflected in the current main tree.
+- **PR #140** (recorded-audio transcription QA matrix) and **PR #141** (exact-SHA coverage validation) were merged on 2026-11-28. The current main commit ancestry confirms the PR #141 merge commit is the parent of the PR #140 merge commit.
+- **PR #139** remains open. Its current head and CI evidence are recorded in the current-state section above; real-device Bengali/English voice validation is still a separate acceptance item.
+- Earlier chat claims about Jarvis restoration in PR #119 and a revert in PR #121 were not independently re-audited as part of this run. Treat those historical device/UI claims as unverified unless a fresh source/device check proves them.
 
-## 6. Worklog for this audit session
+## 6. Historical worklog for the initial audit — 2026-11-20
 
 ### Actions completed
 
@@ -91,7 +110,7 @@ Baseline commit inspected: `0664e673f145249e0ff2ff9b6d76c8145cb7d2b2`.
 - No production deployment or Cloudflare secret change has been performed.
 - Full source-level audit and complete CI failure analysis remain open.
 
-## 7. Required migration checklist
+## 7. Historical migration checklist (superseded by the current verified state above)
 
 - [ ] Inventory all Netlify, Express, Pages, old project-name, and host-specific references across source, docs, CI, scripts, lockfile, and environment examples.
 - [ ] Map every Netlify/Express route and behavior to an equivalent Cloudflare Worker route or prove it is obsolete.
