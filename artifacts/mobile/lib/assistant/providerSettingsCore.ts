@@ -25,7 +25,7 @@ export function normalizeTarmacBaseUrl(value: string): string {
   let parsed: URL;
   try { parsed = new URL(input); } catch { throw new Error('Tarmac Base URL সঠিক নয়।'); }
   const host = parsed.hostname.toLowerCase();
-  if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(host) ||
+  if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host) ||
     parsed.port !== '8000' || parsed.username || parsed.password || parsed.search || parsed.hash ||
     parsed.pathname.replace(/\/+$/, '') !== '/v1') {
     throw new Error('Tarmac-এর জন্য শুধু http://127.0.0.1:8000/v1 local endpoint অনুমোদিত।');
