@@ -33,6 +33,7 @@ mock.module('./ownerJsonRequest.ts', {
 mock.module('./providerSettings.ts', {
   namedExports: {
     AI_PROVIDER_PRESETS: [
+      { id: 'tarmac', label: 'Tarmac AI (On-device)', baseUrl: 'http://127.0.0.1:8000/v1' },
       { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
       { id: 'groq', label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1' },
       { id: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
@@ -40,6 +41,7 @@ mock.module('./providerSettings.ts', {
     getProviderApiKey: async () => 'provider-key-test',
     getLocalOmniRouteApiKey: async () => 'local-key-test',
     normalizeProviderBaseUrl: (value: string) => value.endsWith('/') ? value.slice(0, -1) : value,
+    normalizeTarmacBaseUrl: (value: string) => value.endsWith('/') ? value.slice(0, -1) : value,
   },
 });
 
@@ -133,6 +135,28 @@ test('streamReply routes selected-provider traffic through the authenticated Wor
   assert.equal(sent.model, 'gpt-4o-mini');
   assert.equal(sent.messages.at(-1).content, 'hello');
   assert.deepEqual(chunks, ['Provider reply']);
+});
+
+test('Tarmac chat connects directly to the device loopback endpoint without sending its key to the Worker', async () => {
+  const { streamReply } = await apiPromise;
+  let url = '';
+  let auth = '';
+  fetchHandler = async (input, init) => {
+    url = String(input);
+    auth = new Headers(init?.headers).get('Authorization') ?? '';
+    return streamResponse([
+      'data: {"choices":[{"delta":{"content":"Tarmac reply"}}]}\\n\\n',
+      'data: [DONE]\\n\\n',
+    ]);
+  };
+  const chunks: string[] = [];
+  await streamReply('hello', {
+    aiProvider: 'tarmac', aiModel: 'best', aiBaseUrl: 'http://127.0.0.1:8000/v1',
+    personality: 'helpful', voiceLanguage: 'en-US', developerMode: false,
+  } as any, (chunk) => chunks.push(chunk));
+  assert.equal(url, 'http://127.0.0.1:8000/v1/chat/completions');
+  assert.equal(auth, 'Bearer provider-key-test');
+  assert.deepEqual(chunks, ['Tarmac reply']);
 });
 
 test('streamReply rejects a selected-provider stream that ends without its completion marker', async () => {
