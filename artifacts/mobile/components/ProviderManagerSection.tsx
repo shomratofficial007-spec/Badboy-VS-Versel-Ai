@@ -109,14 +109,17 @@ export function ProviderManagerSection() {
     setBusy(true);
     setError('');
     try {
+      const tarmacBaseUrl = providerId === 'tarmac' ? normalizeTarmacBaseUrl(baseUrl || preset?.baseUrl || '') : '';
+      const tarmacModel = model.trim() || 'best';
+      if (providerId === 'tarmac' && !/^[\\w./:-]{1,200}$/.test(tarmacModel)) {
+        throw new Error('Tarmac Model ID সঠিক নয়।');
+      }
       await saveProviderApiKey(providerId, keyDraft);
       setKeyConfigured(true);
       if (providerId === 'tarmac') {
-        const normalized = normalizeTarmacBaseUrl(baseUrl || preset?.baseUrl || '');
-        const selectedModel = model.trim() || 'best';
-        updateSettings({ aiProvider: 'tarmac', aiBaseUrl: normalized, aiModel: selectedModel });
-        setBaseUrl(normalized);
-        setModel(selectedModel);
+        updateSettings({ aiProvider: 'tarmac', aiBaseUrl: tarmacBaseUrl, aiModel: tarmacModel });
+        setBaseUrl(tarmacBaseUrl);
+        setModel(tarmacModel);
       }
       if (providerId === 'openrouter') setFreeBackupKeyConfigured(true);
       setKeyDraft('');
