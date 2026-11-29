@@ -562,10 +562,11 @@ export async function streamAgenticReply(
 ) {
   const selectedProvider = settings.aiProvider && settings.aiProvider !== 'server' ? settings.aiProvider : null;
   const selectedPreset = selectedProvider ? AI_PROVIDER_PRESETS.find((item) => item.id === selectedProvider) : undefined;
-  const selectedBaseUrl = selectedProvider && !settings.localOmniRouteEnabled ? (selectedProvider === 'tarmac' ? normalizeTarmacBaseUrl(settings.aiBaseUrl || selectedPreset?.baseUrl || '') : normalizeProviderBaseUrl(settings.aiBaseUrl || selectedPreset?.baseUrl || '')) : '';
+  const usesSelectedProvider = Boolean(selectedProvider && (selectedProvider === 'tarmac' || !settings.localOmniRouteEnabled));
+  const selectedBaseUrl = usesSelectedProvider && selectedProvider ? (selectedProvider === 'tarmac' ? normalizeTarmacBaseUrl(settings.aiBaseUrl || selectedPreset?.baseUrl || '') : normalizeProviderBaseUrl(settings.aiBaseUrl || selectedPreset?.baseUrl || '')) : '';
   const selectedModel = (settings.aiModel ?? '').trim();
-  const selectedApiKey = selectedProvider && !settings.localOmniRouteEnabled ? await getProviderApiKey(selectedProvider) : null;
-  if (!settings.localOmniRouteEnabled && selectedProvider && (!selectedModel || !selectedBaseUrl || !selectedApiKey)) {
+  const selectedApiKey = usesSelectedProvider && selectedProvider ? await getProviderApiKey(selectedProvider) : null;
+  if (usesSelectedProvider && selectedProvider && (!selectedModel || !selectedBaseUrl || !selectedApiKey)) {
     throw new Error(!selectedModel ? 'Settings থেকে একটি Model নির্বাচন করুন।' : !selectedApiKey ? 'নির্বাচিত Provider-এর API Key Secure Storage-এ নেই।' : 'Provider Base URL সঠিক নয়।');
   }
   if (!Array.isArray(attachments) || attachments.length > 4) {
