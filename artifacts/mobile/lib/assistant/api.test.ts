@@ -37,6 +37,7 @@ mock.module('./providerSettings.ts', {
       { id: 'openai', label: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
       { id: 'groq', label: 'Groq', baseUrl: 'https://api.groq.com/openai/v1' },
       { id: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
+      { id: 'gemini', label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
     ],
     getProviderApiKey: async () => 'provider-key-test',
     getLocalOmniRouteApiKey: async () => 'local-key-test',
@@ -215,8 +216,8 @@ test('Tarmac agentic chat stays on-device and applies ordered provider fallbacks
     if (url.startsWith('http://127.0.0.1:8000')) return jsonResponse({ error: 'Tarmac unavailable' }, 503);
     if (url.startsWith('https://api.groq.com')) return jsonResponse({ error: 'Groq unavailable' }, 503);
     if (url.startsWith('https://openrouter.ai')) return streamResponse([
-      'data: {"choices":[{"delta":{"content":"OpenRouter fallback"}}]}\\n\\n',
-      'data: [DONE]\\n\\n',
+      'data: {"choices":[{"delta":{"content":"OpenRouter fallback"}}]}\n\n',
+      'data: [DONE]\n\n',
     ]);
     throw new Error('Unexpected route: ' + url);
   };
