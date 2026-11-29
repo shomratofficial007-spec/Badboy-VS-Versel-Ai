@@ -140,6 +140,18 @@ test('provider API key helpers persist and remove keys through SecureStore', asy
 });
 
 
+test('Tarmac model discovery calls the device loopback endpoint directly and keeps the key out of the Worker', async () => {
+  const { fetchProviderModels } = await providerSettingsPromise;
+  providerRequest = null;
+  providerResponse = new Response(JSON.stringify({ data: [{ id: 'best' }] }), {
+    status: 200, headers: { 'Content-Type': 'application/json' },
+  });
+  const models = await fetchProviderModels('http://127.0.0.1:8000/v1', 'tarmac-private-key', 'tarmac');
+  assert.deepEqual(models, ['best']);
+  assert.equal(providerRequest?.url, 'http://127.0.0.1:8000/v1/models');
+  assert.equal(new Headers(providerRequest?.init?.headers).get('Authorization'), 'Bearer tarmac-private-key');
+});
+
 test('Tarmac preset uses the local OpenAI-compatible API endpoint', async () => {
   const { AI_PROVIDER_PRESETS } = await providerSettingsPromise;
   assert.deepEqual(AI_PROVIDER_PRESETS.find((provider) => provider.id === 'tarmac'), {
