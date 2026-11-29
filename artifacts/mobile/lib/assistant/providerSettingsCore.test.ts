@@ -15,6 +15,7 @@ test('provider base URLs require HTTPS and strip trailing slashes', () => {
 test('Tarmac accepts only the configured on-device loopback endpoint', () => {
   assert.equal(normalizeTarmacBaseUrl('http://127.0.0.1:8000/v1/'), 'http://127.0.0.1:8000/v1');
   assert.equal(normalizeTarmacBaseUrl('http://localhost:8000/v1'), 'http://127.0.0.1:8000/v1');
+  assert.equal(normalizeTarmacBaseUrl('http://[::1]:8000/v1'), 'http://127.0.0.1:8000/v1');
   assert.throws(() => normalizeTarmacBaseUrl('http://192.168.1.2:8000/v1'), /local endpoint/);
   assert.throws(() => normalizeTarmacBaseUrl('http://example.com:8000/v1'), /local endpoint/);
   assert.throws(() => normalizeTarmacBaseUrl('https://127.0.0.1:8000/v1'), /local endpoint/);
