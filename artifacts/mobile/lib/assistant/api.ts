@@ -442,6 +442,50 @@ async function executeLocalAgentTool(name: string, rawArguments: string): Promis
   }
 }
 
+async function requestTarmacWithFallback(
+  model: string,
+  apiKey: string,
+  messages: LocalAgentMessage[],
+  options: { tools?: readonly unknown[]; responseFormat?: 'json_object'; stream?: boolean; maxTokens?: number; timeoutMs?: number },
+  onChunk?: (chunk: string) => void,
+): Promise<LocalAgentCompletion | void> {
+  const tarmacUrl = 'http://127.0.0.1:8000/v1';
+  const fallbacks = [
+    { id: 'groq', model: 'openai/gpt-oss-20b' },
+    { id: 'openrouter', model: 'openrouter/free' },
+    { id: 'gemini', model: 'gemini-2.5-flash' },
+  ] as const;
+  let lastError: unknown;
+  const run = async (baseUrl: string, selectedModel: string, key: string, label: string) => {
+    let emitted = false;
+    try {
+      const result = await requestLocalOmniRoute(baseUrl, selectedModel, key, messages, options, (chunk) => {
+        emitted = true;
+        onChunk?.(chunk);
+      });
+      return { result, emitted };
+    } catch (error) {
+      if (emitted) throw error;
+      lastError = error;
+      return null;
+    }
+  };
+
+  const primary = await run(tarmacUrl, model, apiKey, 'Tarmac');
+  if (primary) return primary.result;
+  for (const fallback of fallbacks) {
+    const key = await getProviderApiKey(fallback.id);
+    const preset = AI_PROVIDER_PRESETS.find((item) => item.id === fallback.id);
+    if (!key || !preset) continue;
+    const attempt = await run(normalizeProviderBaseUrl(preset.baseUrl), fallback.model, key, fallback.id);
+    if (attempt) return attempt.result;
+  }
+  const finalRetry = await run(tarmacUrl, model, apiKey, 'Tarmac final retry');
+  if (finalRetry) return finalRetry.result;
+  throw new Error('Tarmac → Groq → OpenRouter → Gemini → Tarmac final retry—সব provider route ব্যর্থ হয়েছে। ' +
+    (lastError instanceof Error ? lastError.message : 'Provider unavailable.'));
+}
+
 async function requestLocalOmniRoute(
   baseUrl: string,
   model: string,
@@ -662,13 +706,14 @@ export async function streamAgenticReply(
         enabledPlugins: enabledPluginIds,
         attachments: localAttachmentParts,
         requestCompletion: async (messages, options) => {
-          const result = await requestLocalOmniRoute(baseUrl, localModel, localKey, messages, options ?? {});
+          const result = isTarmac ? await requestTarmacWithFallback(localModel, localKey, messages, options ?? {}) : await requestLocalOmniRoute(baseUrl, localModel, localKey, messages, options ?? {});
           if (!result) throw new Error('Local OmniRoute returned no completion.');
           return result;
         },
         executeTool: executeLocalAgentTool,
         streamFinal: async (messages, onText, maxTokens) => {
-          await requestLocalOmniRoute(baseUrl, localModel, localKey, messages, { stream: true, maxTokens }, onText);
+          if (isTarmac) await requestTarmacWithFallback(localModel, localKey, messages, { stream: true, maxTokens }, onText);
+          else await requestLocalOmniRoute(baseUrl, localModel, localKey, messages, { stream: true, maxTokens }, onText);
         },
         onChunk: (chunk) => { localEmitted = true; onChunk(chunk); },
         onStage: (stage, status) => onAgentStage?.({ stage, status }),
@@ -683,7 +728,8 @@ export async function streamAgenticReply(
           ? 'Local OmniRoute workflow stopped after a tool call. It was not replayed on a cloud provider to prevent duplicate execution. ' + reason
           : reason);
       }
-      if (!isTarmac && !settings.localOmniRouteFallbackEnabled) {
+      if (isTarmac) throw localError;
+      if (!settings.localOmniRouteFallbackEnabled) {
         onRouteStatus?.({ route: 'local', reason });
         throw localError;
       }
