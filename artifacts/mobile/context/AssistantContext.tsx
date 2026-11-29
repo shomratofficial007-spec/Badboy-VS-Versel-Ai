@@ -51,13 +51,18 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([readLocalState(), ensureTarmacProviderConfigured()])
-      .then(([state]) => {
+    Promise.all([
+      readLocalState(),
+      ensureTarmacProviderConfigured().then(() => null).catch((cause) =>
+        cause instanceof Error ? cause.message : 'Tarmac SecureStore provisioning failed.',
+      ),
+    ])
+      .then(([state, provisioningError]) => {
         if (!mounted) return;
         setMessagesState(state.messages);
         setMemories(state.memories);
         setSettings({ ...DEFAULT_SETTINGS, ...state.settings, roadmap: { ...DEFAULT_SETTINGS.roadmap, ...state.settings.roadmap } });
-        setStorageError(state.storageError ?? null);
+        setStorageError(provisioningError ?? state.storageError ?? null);
         setReady(true);
       })
       .catch((cause) => {
