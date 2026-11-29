@@ -128,6 +128,17 @@ test('Local OmniRoute API keys stay in SecureStore and are rejected when storage
   assert.equal(await getLocalOmniRouteApiKey(), null);
 });
 
+test('Tarmac provider key is persisted only in SecureStore', async () => {
+  const { saveProviderApiKey, getProviderApiKey, deleteProviderApiKey } = await providerSettingsPromise;
+  secureStoreAvailable = true;
+  secureValues.clear();
+  await saveProviderApiKey('tarmac', '  tarmac-private-key  ');
+  assert.equal(secureValues.get('badboy-ai-provider-key-v1-tarmac'), 'tarmac-private-key');
+  assert.equal(await getProviderApiKey('tarmac'), 'tarmac-private-key');
+  await deleteProviderApiKey('tarmac');
+  assert.equal(await getProviderApiKey('tarmac'), null);
+});
+
 test('provider API key helpers persist and remove keys through SecureStore', async () => {
   const { saveProviderApiKey, getProviderApiKey, deleteProviderApiKey } = await providerSettingsPromise;
   secureStoreAvailable = true;
