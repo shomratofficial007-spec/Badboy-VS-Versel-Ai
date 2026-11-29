@@ -61,9 +61,8 @@ export async function deleteLocalOmniRouteApiKey(): Promise<void> {
 }
 
 /**
- * Fetch the selected provider's model list through the authenticated Cloudflare Worker.
- * The API key stays in device SecureStore and is forwarded only for this request;
- * the Worker does not persist or log it.
+ * Fetch provider models. Remote HTTPS providers use the authenticated Worker;
+ * Tarmac is queried directly on-device and its key never leaves the device.
  */
 export async function fetchProviderModels(
   baseUrl: string,
