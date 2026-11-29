@@ -448,6 +448,7 @@ async function requestTarmacWithFallback(
   messages: LocalAgentMessage[],
   options: { tools?: readonly unknown[]; responseFormat?: 'json_object'; stream?: boolean; maxTokens?: number; timeoutMs?: number },
   onChunk?: (chunk: string) => void,
+  omniRoute?: { baseUrl: string; model: string; apiKey: string | null },
 ): Promise<LocalAgentCompletion | void> {
   const tarmacUrl = 'http://127.0.0.1:8000/v1';
   const fallbacks = [
@@ -456,7 +457,7 @@ async function requestTarmacWithFallback(
     { id: 'gemini', model: 'gemini-2.5-flash' },
   ] as const;
   let lastError: unknown;
-  const run = async (baseUrl: string, selectedModel: string, key: string) => {
+  const run = async (baseUrl: string, selectedModel: string, key: string | null) => {
     let emitted = false;
     try {
       const result = await requestLocalOmniRoute(baseUrl, selectedModel, key, messages, options, (chunk) => {
@@ -473,6 +474,13 @@ async function requestTarmacWithFallback(
 
   const primary = await run(tarmacUrl, model, apiKey);
   if (primary) return primary.result;
+
+  // Second route is the user's local OmniRoute gateway, before any hosted fallback.
+  if (omniRoute?.apiKey && omniRoute.baseUrl && omniRoute.model) {
+    const local = await run(omniRoute.baseUrl, omniRoute.model, omniRoute.apiKey);
+    if (local) return local.result;
+  }
+
   for (const fallback of fallbacks) {
     const key = await getProviderApiKey(fallback.id);
     const preset = AI_PROVIDER_PRESETS.find((item) => item.id === fallback.id);
@@ -482,7 +490,7 @@ async function requestTarmacWithFallback(
   }
   const finalRetry = await run(tarmacUrl, model, apiKey);
   if (finalRetry) return finalRetry.result;
-  throw new Error('Tarmac → Groq → OpenRouter → Gemini → Tarmac final retry—সব provider route ব্যর্থ হয়েছে। ' +
+  throw new Error('Tarmac → Local OmniRoute → Groq → OpenRouter → Gemini → Tarmac final retry—সব provider route ব্যর্থ হয়েছে। ' +
     (lastError instanceof Error ? lastError.message : 'Provider unavailable.'));
 }
 
