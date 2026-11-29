@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { calculateWordErrorRate } from "../qa/transcriptionWer.ts";
 
@@ -79,4 +80,36 @@ describe("calculateWordErrorRate", () => {
     const oversized = Array.from({ length: 2_001 }, () => "শব্দ").join(" ");
     expect(() => calculateWordErrorRate(oversized, "")).toThrow(RangeError);
   });
+
+  it("prints a JSON WER result from the local CLI", () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--experimental-strip-types",
+        "functions/qa/transcriptionWerCli.mjs",
+        "আমি আজ বাজারে যাব",
+        "আমি বাজারে যাব",
+      ],
+      { encoding: "utf8" },
+    );
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      deletions: 1,
+      errors: 1,
+      wordErrorRate: 1 / 4,
+    });
+  });
+
+  it("rejects missing CLI arguments with a usage message", () => {
+    const result = spawnSync(
+      process.execPath,
+      ["--experimental-strip-types", "functions/qa/transcriptionWerCli.mjs"],
+      { encoding: "utf8" },
+    );
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("Usage:");
+  });
+
 });

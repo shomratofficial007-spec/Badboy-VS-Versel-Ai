@@ -1,5 +1,3 @@
-import { pathToFileURL } from "node:url";
-
 export interface WordErrorRateResult {
   referenceWordCount: number;
   hypothesisWordCount: number;
@@ -131,21 +129,4 @@ export function calculateWordErrorRate(
     wordErrorRate:
       referenceWords.length === 0 ? null : errors / referenceWords.length,
   };
-}
-
-function runCli(): void {
-  const [, , reference, hypothesis, ...extra] = process.argv;
-  if (reference === undefined || hypothesis === undefined || extra.length > 0) {
-    console.error(
-      'Usage: node --experimental-strip-types functions/qa/transcriptionWer.ts "<reference>" "<hypothesis>"',
-    );
-    process.exitCode = 2;
-    return;
-  }
-
-  console.log(JSON.stringify(calculateWordErrorRate(reference, hypothesis), null, 2));
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runCli();
 }

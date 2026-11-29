@@ -79,7 +79,7 @@ Compare normalized words and report punctuation/capitalization separately. Do no
 Use the repository helper to calculate substitutions, deletions, insertions, and the WER ratio for a reference utterance and its transcript:
 
 ```sh
-node --experimental-strip-types functions/qa/transcriptionWer.ts \
+node --experimental-strip-types functions/qa/transcriptionWerCli.mjs \
   "আজ বিকেলে আমাকে বাজারে যেতে হবে" \
   "আজ বিকেলে আমাকে বাজারে যেতে হবে"
 ```
