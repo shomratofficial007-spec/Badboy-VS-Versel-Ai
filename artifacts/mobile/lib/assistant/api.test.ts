@@ -428,7 +428,7 @@ test('streamAgenticReply runs every Agentic stage directly through Local OmniRou
     text: '# Notes\nhello',
   }], (status) => statuses.push(status), (status) => stages.push(status));
   assert.deepEqual(chunks, ['Local ', 'answer']);
-  assert.deepEqual(statuses, [{ route: 'local' }]);
+  assert.deepEqual(statuses, [{ route: 'local', provider: 'Local OmniRoute' }]);
   assert.deepEqual(stages.filter((item) => item.status === 'started').map((item) => item.stage), ['tool-calling', 'executor', 'tool-calling', 'synthesizer']);
   const userMessage = requests[0].body.messages.find((item: any) => item.role === 'user');
   assert.ok(Array.isArray(userMessage.content));
