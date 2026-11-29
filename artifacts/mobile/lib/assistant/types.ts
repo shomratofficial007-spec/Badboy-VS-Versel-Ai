@@ -30,7 +30,7 @@ export type ThemeName = 'badboy' | 'neon' | 'ocean' | 'purple' | 'emerald' | 'su
 
 export interface AssistantSettings {
   /** Selected provider; server preserves the existing owner-managed OpenRouter route. */
-  aiProvider: 'server' | 'openai' | 'openrouter' | 'gemini' | 'groq' | 'together' | 'cerebras' | 'sambanova' | 'mistral' | 'cloudflare' | 'cohere' | 'nvidia' | 'custom';
+  aiProvider: 'server' | 'tarmac' | 'openai' | 'openrouter' | 'gemini' | 'groq' | 'together' | 'cerebras' | 'sambanova' | 'mistral' | 'cloudflare' | 'cohere' | 'nvidia' | 'custom';
   aiModel: string;
   aiBaseUrl: string;
   aiFallbackProvider: 'none' | 'openai' | 'openrouter' | 'gemini' | 'groq' | 'together' | 'cerebras' | 'sambanova' | 'mistral' | 'cloudflare' | 'cohere' | 'nvidia';
