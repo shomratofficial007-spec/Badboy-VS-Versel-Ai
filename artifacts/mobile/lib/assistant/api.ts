@@ -629,7 +629,7 @@ export async function streamAgenticReply(
     try {
       const baseUrl = isTarmac ? selectedBaseUrl : normalizeLocalOmniRouteBaseUrl(settings.localOmniRouteBaseUrl);
       const localModel = isTarmac ? selectedModel : settings.localOmniRouteModel.trim();
-      if (!localModel || !/^[\w./:-]{1,200}$/.test(localModel)) throw new Error('Local OmniRoute Model ID দিন।');
+      if (!localModel || !/^[\w./:-]{1,200}$/.test(localModel)) throw new Error(isTarmac ? 'Tarmac Model ID দিন।' : 'Local OmniRoute Model ID দিন।');
       const localKey = isTarmac ? selectedApiKey : await getLocalOmniRouteApiKey();
       if (!localKey) throw new Error(isTarmac ? 'Tarmac API Key SecureStore-এ নেই।' : 'Local OmniRoute Bearer API Key SecureStore-এ নেই।');
       const localAttachmentInputs = await Promise.all(attachments.map(async (item) => {
