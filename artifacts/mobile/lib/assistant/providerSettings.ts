@@ -74,14 +74,20 @@ export async function fetchProviderModels(
   if (!cleanApiKey) throw new Error('প্রথমে API Key সংরক্ষণ করুন।');
 
   if (providerId === 'tarmac') {
-    const response = await expoFetch(normalizedBaseUrl + '/models', {
-      method: 'GET',
-      headers: { Accept: 'application/json', Authorization: 'Bearer ' + cleanApiKey },
-      signal: AbortSignal.timeout(8_000),
-    });
-    const payload = await response.json().catch(() => ({})) as { data?: unknown; error?: string };
-    if (!response.ok) throw new Error(payload.error ?? 'Tarmac model list failed (HTTP ' + response.status + ').');
-    return parseProviderModelIds(payload);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const response = await expoFetch(normalizedBaseUrl + '/models', {
+        method: 'GET',
+        headers: { Accept: 'application/json', Authorization: 'Bearer ' + cleanApiKey },
+        signal: controller.signal,
+      });
+      const payload = await response.json().catch(() => ({})) as { data?: unknown; error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Tarmac model list failed (HTTP ' + response.status + ').');
+      return parseProviderModelIds(payload);
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   const ownerToken = await getOwnerToken();
