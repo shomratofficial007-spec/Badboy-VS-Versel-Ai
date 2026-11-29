@@ -140,6 +140,13 @@ test('provider API key helpers persist and remove keys through SecureStore', asy
 });
 
 
+test('Tarmac preset uses the local OpenAI-compatible API endpoint', async () => {
+  const { AI_PROVIDER_PRESETS } = await providerSettingsPromise;
+  assert.deepEqual(AI_PROVIDER_PRESETS.find((provider) => provider.id === 'tarmac'), {
+    id: 'tarmac', label: 'Tarmac AI (On-device)', baseUrl: 'http://127.0.0.1:8000/v1',
+  });
+});
+
 test('provider presets include the additional OpenAI-compatible providers from PR #113', async () => {
   const { AI_PROVIDER_PRESETS } = await providerSettingsPromise;
   const ids = AI_PROVIDER_PRESETS.map((provider) => provider.id);
