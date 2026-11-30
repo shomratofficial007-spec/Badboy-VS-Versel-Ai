@@ -191,3 +191,14 @@ Baseline commit inspected: `0664e673f145249e0ff2ff9b6d76c8145cb7d2b2`.
 - The same build-script change preserves the public/_headers copy into artifacts/mobile/dist while removing the Pages functions bundling command.
 - PR validation runs created for the bot-authored lockfile refresh commit concluded action_required with zero jobs. This is not a passing test result; a new PR-synchronizing commit is required to obtain fresh executable checks on the final source head.
 - All migration commits remain on this draft PR branch. No production deploy, Worker secret change, or production D1 migration has occurred.
+
+
+## CI security-upload permission audit — 2026-11-30
+
+- Audited open PR #148 at head `276bf8100cd18872ae9cad013c78d5f76299d1d4` and open PR #149 at head `1ea1c1261b76f97e2790cf942b6a0a134f7e9f80`.
+- Detekt and Semgrep both completed their scans and generated SARIF. Semgrep reported 0 findings across 358 files using 151 rules. Their SARIF upload steps failed when CodeQL Action attempted to read the workflow-run metadata endpoint; the job token had `contents: read` and `security-events: write`, but no `actions: read`.
+- Added the least-privilege `actions: read` permission to the Detekt and Semgrep workflows. A Vitest regression test asserts that both workflows retain `contents: read`, `security-events: write`, and the required `actions: read`.
+- CodeQL is a separate blocker: the exact-head logs report that GitHub code scanning is not enabled for this private repository. The CodeQL workflow already declares `actions: read`; enabling repository code scanning/Advanced Security is an owner/plan setting and is not changed by this PR.
+- Follow-up verification on PR #150 head `86fb1e6285ce19893eaf3e9957350053a213f570` confirms the new jobs now receive `Actions: read`. Detekt and Semgrep progress beyond the previous workflow-run metadata denial, but SARIF upload then fails because code scanning is disabled. Semgrep still completed 151 rules across 359 files with 0 findings; neither GitHub SARIF publication nor CodeQL is considered passed.
+- PR #148 history contains a credential-shaped bootstrap literal in an earlier commit. The literal was removed from the current source by commit `446fd55c222ea0723f403273121fee53d4e4cb81`; the historical commit remains reachable from the private PR branch. Whether it was ever a live credential is unverified. No secret rotation or history rewrite was performed.
+- No production deployment, production D1 migration, release, secret/config mutation, or PR merge was performed. Recheck all checks against each PR's latest head SHA before merge consideration.
