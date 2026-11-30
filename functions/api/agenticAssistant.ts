@@ -809,6 +809,10 @@ async function streamFinalAnswer(
             continue;
           }
           reader = upstream.body.getReader();
+          // The connect/request timeout is enforced by requestCompletion. Start the
+          // first-token deadline only after response headers/body are available;
+          // otherwise a slow connection consumes the entire stream-read budget.
+          const streamStartedAt = Date.now();
           const decoder = new TextDecoder();
           const consume = (event: string) => {
             const parsed = parseOpenRouterDeltas(event);
@@ -842,7 +846,7 @@ async function streamFinalAnswer(
           while (!receivedDone) {
             let readResult: ReadableStreamReadResult<Uint8Array>;
             if (!emittedContent) {
-              const remaining = firstTokenTimeoutMs - (Date.now() - startedAt);
+              const remaining = firstTokenTimeoutMs - (Date.now() - streamStartedAt);
               if (remaining <= 0) throw new Error("FIRST_TOKEN_TIMEOUT");
               let timer: ReturnType<typeof setTimeout> | undefined;
               const outcome = await Promise.race([
