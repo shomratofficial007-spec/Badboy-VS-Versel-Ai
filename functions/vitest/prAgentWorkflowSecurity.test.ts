@@ -26,6 +26,7 @@ describe("PR-Agent workflow security", () => {
 
   it("does not run from ordinary issue comments or pull_request_target", () => {
     expect(workflow).not.toContain("pull_request_target");
+    expect(workflow).not.toContain("edited");
     expect(workflow).toContain("github.event_name == 'issue_comment'");
   });
 
