@@ -87,6 +87,36 @@ export function isFreeOpenRouterModel(value: string): boolean {
     (model === 'openrouter/free' || model.endsWith(':free'));
 }
 
+export type LocalOmniRouteConnectionState = 'idle' | 'checking' | 'connected' | 'failed';
+
+export function getLocalOmniRouteConnectionStatusMessage(
+  state: LocalOmniRouteConnectionState,
+  keyConfigured: boolean,
+  modelCount: number,
+): string {
+  if (!keyConfigured) return 'Local OmniRoute Bearer API Key Secure Storage-এ সংরক্ষিত নেই। আগে Save Local Key করুন।';
+  if (state === 'checking') return 'Termux-এর Local OmniRoute service পরীক্ষা করা হচ্ছে…';
+  if (state === 'connected') {
+    const count = Number.isFinite(modelCount) ? Math.max(0, Math.floor(modelCount)) : 0;
+    return `Local OmniRoute connected · ${count} model(s) available.`;
+  }
+  if (state === 'failed') {
+    return 'Local OmniRoute connection failed. Termux-এ OmniRoute service চালু আছে কি না যাচাই করুন।';
+  }
+  return 'Local OmniRoute connection এখনো পরীক্ষা করা হয়নি। Test connection চাপুন।';
+}
+
+export function getLocalOmniRouteConnectionFailureMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  if (/401|403|unauthori[sz]ed|invalid.{0,20}key/i.test(message)) {
+    return 'Local OmniRoute service সাড়া দিয়েছে, কিন্তু Bearer API Key গ্রহণ করেনি। Provider Manager-এ সংরক্ষিত Key ও OmniRoute server configuration যাচাই করুন।';
+  }
+  if (/abort|timeout|network|fetch failed|connection refused|econnrefused|unreachable|cleartext/i.test(message)) {
+    return 'Local OmniRoute-এ সংযোগ পাওয়া যায়নি। একই ফোনের Termux-এ OmniRoute server চালু করুন এবং http://127.0.0.1:20128/v1 endpoint যাচাই করুন।';
+  }
+  return 'Local OmniRoute connection check ব্যর্থ হয়েছে। Local service, endpoint, Bearer API Key এবং OpenAI-compatible /v1/models response যাচাই করুন।';
+}
+
 export function evaluateSafeExpression(input: string): number {
   const source = input.trim();
   if (!source || source.length > 120) throw new Error('Expression must contain 1–120 characters.');
