@@ -422,7 +422,8 @@ test("onRequestPost - transcribe prefers Gemini for Bengali when GEMINI_API_KEY 
   const callOrder: string[] = [];
 
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
-    if (String(url).includes("generativelanguage.googleapis.com")) {
+    const parsed = new URL(String(url));
+    if (parsed.hostname === "generativelanguage.googleapis.com") {
       callOrder.push("gemini");
       const body = JSON.parse(String(init?.body || "{}"));
       assert.strictEqual(body.contents[0].parts[0].inlineData.mimeType, "audio/mp4");
@@ -465,11 +466,12 @@ test("onRequestPost - transcribe falls back from Gemini to Groq for Bengali when
   const callOrder: string[] = [];
 
   globalThis.fetch = (async (url: string) => {
-    if (String(url).includes("generativelanguage.googleapis.com")) {
+    const parsed = new URL(String(url));
+    if (parsed.hostname === "generativelanguage.googleapis.com") {
       callOrder.push("gemini");
       return new Response(JSON.stringify({ error: { message: "quota exceeded" } }), { status: 429 });
     }
-    if (String(url).includes("api.groq.com/openai/v1/audio/transcriptions")) {
+    if (parsed.hostname === "api.groq.com" && parsed.pathname === "/openai/v1/audio/transcriptions") {
       callOrder.push("groq");
       return new Response(JSON.stringify({ text: "হ্যালো ভাই" }), { status: 200 });
     }
@@ -504,11 +506,12 @@ test("onRequestPost - transcribe falls back from Groq to Gemini for English when
   const callOrder: string[] = [];
 
   globalThis.fetch = (async (url: string) => {
-    if (String(url).includes("api.groq.com/openai/v1/audio/transcriptions")) {
+    const parsed = new URL(String(url));
+    if (parsed.hostname === "api.groq.com" && parsed.pathname === "/openai/v1/audio/transcriptions") {
       callOrder.push("groq");
       return new Response(JSON.stringify({ error: "upstream error" }), { status: 500 });
     }
-    if (String(url).includes("generativelanguage.googleapis.com")) {
+    if (parsed.hostname === "generativelanguage.googleapis.com") {
       callOrder.push("gemini");
       return new Response(
         JSON.stringify({ candidates: [{ content: { parts: [{ text: "English Gemini fallback" }] } }] }),
@@ -546,11 +549,12 @@ test("onRequestPost - transcribe recovers via Groq when Gemini throws a network 
   const callOrder: string[] = [];
 
   globalThis.fetch = (async (url: string) => {
-    if (String(url).includes("generativelanguage.googleapis.com")) {
+    const parsed = new URL(String(url));
+    if (parsed.hostname === "generativelanguage.googleapis.com") {
       callOrder.push("gemini");
       throw new Error("gemini network timeout");
     }
-    if (String(url).includes("api.groq.com/openai/v1/audio/transcriptions")) {
+    if (parsed.hostname === "api.groq.com" && parsed.pathname === "/openai/v1/audio/transcriptions") {
       callOrder.push("groq");
       return new Response(JSON.stringify({ text: "নেটওয়ার্ক রিকভারি" }), { status: 200 });
     }

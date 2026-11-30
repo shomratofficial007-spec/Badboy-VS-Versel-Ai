@@ -132,7 +132,7 @@ test('native dictation reports unsupported locale and denied permission safely',
   supportedLocales = ['bn_BD', 'en_US'];
   const cancelUnderscore = voice.dictateOnce({ lang: 'bn-BD', onTranscript: () => {} });
   await flush();
-  assert.equal(calls.find((call) => call.name === 'start')?.args[0]?.lang, 'bn_BD');
+  assert.equal(calls.find((call) => call.name === 'start')?.value?.lang, 'bn_BD');
   cancelUnderscore();
 
   reset();
