@@ -148,7 +148,7 @@ test('Local OmniRoute model discovery rejects public hosts and missing keys befo
   providerRequest = null;
   await assert.rejects(
     fetchLocalOmniRouteModels('https://router.example.com/v1', 'local-router-key'),
-    /localhost or private LAN host/,
+    /public host/,
   );
   await assert.rejects(
     fetchLocalOmniRouteModels('http://127.0.0.1:20128/v1', '  '),
