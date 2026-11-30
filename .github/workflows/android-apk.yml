@@ -34,6 +34,10 @@ jobs:
     name: Validate and build Android debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # Native builds have no window origin, so the Worker host is injected at
+      # build time. Override with the repository variable API_DOMAIN.
+      EXPO_PUBLIC_DOMAIN: ${{ vars.API_DOMAIN || 'badboy-vs-versel-ai.shomratofficial007.workers.dev' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

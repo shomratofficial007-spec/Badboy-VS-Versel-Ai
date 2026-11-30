@@ -7,7 +7,4 @@
  */
 
 export * from './assistantChatRequest';
-export * from './assistantVoiceRequest';
-export * from './assistantVoiceResponse';
-export * from './assistantVoiceResponseAudioFormat';
 export * from './healthStatus';

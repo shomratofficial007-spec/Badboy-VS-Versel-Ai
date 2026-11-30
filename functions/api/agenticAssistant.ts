@@ -1,14 +1,13 @@
 import { handleIntegrationRequest, type IntegrationEnv } from "./integrationHub.ts";
 import { bytesToBase64, loadOwnerAttachments } from "./attachments.ts";
 import type { D1Database } from "./agentStorage.ts";
+import { OPENROUTER_FREE_MODELS, OPENROUTER_FREE_ROUTER } from "./openrouterModels.ts";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const [FREE_LIGHTNING, FREE_ULTRA, FREE_FLINT, FREE_PARTICLE] = OPENROUTER_FREE_MODELS;
 const FREE_MODELS = [
-  "openrouter/free",
-  "cohere/north-mini-code:free",
-  "nvidia/nemotron-3.5-lightning:free",
-  "thinkingmachines/inkling:free",
-  "recursive/flint-v1.0:free",
+  OPENROUTER_FREE_ROUTER,
+  ...OPENROUTER_FREE_MODELS,
 ] as const;
 
 const MAX_TOOL_ROUNDS = 4;
@@ -491,11 +490,11 @@ export function selectAgentModels(messages: ChatMessage[]): string[] {
   const codeTask = /(code|coding|typescript|javascript|python|kotlin|java|debug|bug|refactor|প্রোগ্রামিং|কোড|ডিবাগ)/i.test(prompt);
   const reasoningTask = /(analy[sz]e|reason|plan|compare|architecture|strategy|বিশ্লেষণ|পরিকল্পনা|তুলনা)/i.test(prompt);
   const preferred = codeTask
-    ? ["cohere/north-mini-code:free", "openrouter/free", "nvidia/nemotron-3.5-lightning:free", "thinkingmachines/inkling:free", "recursive/flint-v1.0:free"]
+    ? [FREE_ULTRA, OPENROUTER_FREE_ROUTER, FREE_LIGHTNING, FREE_FLINT, FREE_PARTICLE]
     : reasoningTask
-      ? ["nvidia/nemotron-3.5-lightning:free", "openrouter/free", "thinkingmachines/inkling:free", "cohere/north-mini-code:free", "recursive/flint-v1.0:free"]
+      ? [FREE_LIGHTNING, OPENROUTER_FREE_ROUTER, FREE_ULTRA, FREE_PARTICLE, FREE_FLINT]
       : [...FREE_MODELS];
-  return preferred.filter((model) => model === "openrouter/free" || model.endsWith(":free"));
+  return preferred.filter((model) => model === OPENROUTER_FREE_ROUTER || model.endsWith(":free"));
 }
 
 async function requestCompletion(

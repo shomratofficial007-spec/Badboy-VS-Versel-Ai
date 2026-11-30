@@ -11,6 +11,7 @@ import {
 
 const OWNER_TOKEN = 'a'.repeat(43);
 const originalFetch = globalThis.fetch;
+process.env.EXPO_PUBLIC_DOMAIN = 'worker.example';
 let secureStoreToken: string | null = null;
 
 mock.module('expo-secure-store', {

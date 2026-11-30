@@ -495,8 +495,8 @@ test("onRequestPost - advances through fallback models on retryable 404, 429, 50
       });
     }
 
-    if (model === "cohere/north-mini-code:free") {
-      // First fallback fails with 503 Service Unavailable
+    if (model === "nvidia/nemotron-3-ultra-550b-a55b:free") {
+      // Second fallback fails with 503 Service Unavailable
       return new Response(JSON.stringify({ error: { message: "Service unavailable", code: 503 } }), {
         status: 503,
         headers: { "Content-Type": "application/json" },
@@ -504,14 +504,14 @@ test("onRequestPost - advances through fallback models on retryable 404, 429, 50
     }
 
     if (model === "nvidia/nemotron-3.5-lightning:free") {
-      // Second fallback simulates an upstream network error
+      // First fallback simulates an upstream network error
       throw new Error("Simulated network timeout/disconnect");
     }
 
-    if (model === "thinkingmachines/inkling:free") {
-      // Third fallback succeeds with streaming SSE
+    if (model === "recursive/flint-v1.0:free") {
+      // Final fallback succeeds with streaming SSE
       const mockSSE =
-        'data: {"choices":[{"delta":{"content":"Inkling fallback response"}}]}\n\n' +
+        'data: {"choices":[{"delta":{"content":"Flint fallback response"}}]}\n\n' +
         "data: [DONE]\n\n";
       return new Response(mockSSE, {
         status: 200,
@@ -537,15 +537,15 @@ test("onRequestPost - advances through fallback models on retryable 404, 429, 50
     assert.strictEqual(response.headers.get("Content-Type"), "text/event-stream");
 
     const text = await response.text();
-    assert.ok(text.includes('data: {"content":"Inkling fallback response"}'));
+    assert.ok(text.includes('data: {"content":"Flint fallback response"}'));
     assert.ok(text.includes("data: [DONE]"));
 
     // Verify exact sequence of models attempted
     assert.deepStrictEqual(attemptedModels, [
       "openrouter/free",
-      "cohere/north-mini-code:free",
       "nvidia/nemotron-3.5-lightning:free",
-      "thinkingmachines/inkling:free",
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "recursive/flint-v1.0:free",
     ]);
   } finally {
     globalThis.fetch = originalFetch;
@@ -690,10 +690,10 @@ test("onRequestPost - returns final error when all fallback models fail with 500
     // Must have attempted all 5 models in sequence
     assert.deepStrictEqual(attemptedModels, [
       "openrouter/free",
-      "cohere/north-mini-code:free",
       "nvidia/nemotron-3.5-lightning:free",
-      "thinkingmachines/inkling:free",
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
       "recursive/flint-v1.0:free",
+      "particle-ai/particle-1:free",
     ]);
   } finally {
     globalThis.fetch = originalFetch;
