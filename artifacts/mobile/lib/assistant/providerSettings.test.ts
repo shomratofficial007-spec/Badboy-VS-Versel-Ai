@@ -128,6 +128,53 @@ test('Local OmniRoute API keys stay in SecureStore and are rejected when storage
   assert.equal(await getLocalOmniRouteApiKey(), null);
 });
 
+test('Local OmniRoute model discovery calls the Termux loopback endpoint directly and keeps its key out of the Worker', async () => {
+  const { fetchLocalOmniRouteModels } = await providerSettingsPromise;
+  providerRequest = null;
+  providerResponse = new Response(JSON.stringify({
+    data: [{ id: 'auto/best-coding' }, { id: 'model-z' }, { id: 'model-z' }, { id: 'bad model' }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+  const models = await fetchLocalOmniRouteModels('http://127.0.0.1:20128/v1', ' local-router-key ');
+  assert.deepEqual(models, ['auto/best-coding', 'model-z']);
+  assert.equal(providerRequest?.url, 'http://127.0.0.1:20128/v1/models');
+  const headers = new Headers(providerRequest?.init?.headers);
+  assert.equal(headers.get('Authorization'), 'Bearer local-router-key');
+  assert.equal(headers.get('Accept'), 'application/json');
+});
+
+test('Local OmniRoute model discovery rejects public hosts and missing keys before network access', async () => {
+  const { fetchLocalOmniRouteModels } = await providerSettingsPromise;
+  providerRequest = null;
+  await assert.rejects(
+    fetchLocalOmniRouteModels('https://router.example.com/v1', 'local-router-key'),
+    /localhost or private LAN host/,
+  );
+  await assert.rejects(
+    fetchLocalOmniRouteModels('http://127.0.0.1:20128/v1', '  '),
+    /Bearer API Key/,
+  );
+  assert.equal(providerRequest, null);
+});
+
+test('Local OmniRoute model discovery surfaces authentication and invalid response failures', async () => {
+  const { fetchLocalOmniRouteModels } = await providerSettingsPromise;
+  providerResponse = new Response(JSON.stringify({ error: 'Unauthorized' }), {
+    status: 401, headers: { 'Content-Type': 'application/json' },
+  });
+  await assert.rejects(
+    fetchLocalOmniRouteModels('http://127.0.0.1:20128/v1', 'local-router-key'),
+    /Unauthorized/,
+  );
+  providerResponse = new Response(JSON.stringify({ models: [] }), {
+    status: 200, headers: { 'Content-Type': 'application/json' },
+  });
+  await assert.rejects(
+    fetchLocalOmniRouteModels('http://127.0.0.1:20128/v1', 'local-router-key'),
+    /OpenAI-compatible \/models response/,
+  );
+});
+
 test('Tarmac provider key is persisted only in SecureStore', async () => {
   const { saveProviderApiKey, getProviderApiKey, deleteProviderApiKey } = await providerSettingsPromise;
   secureStoreAvailable = true;
