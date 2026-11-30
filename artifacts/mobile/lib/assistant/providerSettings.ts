@@ -34,15 +34,6 @@ export const saveProviderApiKey = (providerId: AIProviderId, apiKey: string) => 
 export const getProviderApiKey = (providerId: AIProviderId) => providerKeyStore.get(providerId);
 export const deleteProviderApiKey = (providerId: AIProviderId) => providerKeyStore.delete(providerId);
 
-// Provisioned from the owner's supplied Termux configuration. The key is written
-// to Android SecureStore on first launch; app code never reads it back into UI state.
-const TARMAC_BOOTSTRAP_KEY = 'sk-free-api-termux-2026';
-export async function ensureTarmacProviderConfigured(): Promise<boolean> {
-  if (await getProviderApiKey('tarmac')) return true;
-  await saveProviderApiKey('tarmac', TARMAC_BOOTSTRAP_KEY);
-  return true;
-}
-
 const LOCAL_OMNIROUTE_KEY = 'badboy-ai-local-omniroute-key-v1';
 
 /** Local router credentials stay in device SecureStore and never pass through the Worker. */

@@ -119,6 +119,9 @@ test('AssistantProvider restores local messages, settings and memory and exposes
   assert.equal(restored.ready, true);
   assert.equal(restored.messages[0].content, 'হ্যালো');
   assert.equal(restored.settings.theme, 'ocean');
+  assert.equal(restored.settings.aiProvider, 'tarmac');
+  assert.equal(restored.settings.aiModel, 'best');
+  assert.equal(restored.settings.aiBaseUrl, 'http://127.0.0.1:8000/v1');
   assert.equal(restored.settings.voiceLanguage, 'en-US');
   assert.equal(restored.settings.roadmap.autoQA, false);
   assert.equal(restored.settings.roadmap.projectBrain, true);
@@ -127,6 +130,24 @@ test('AssistantProvider restores local messages, settings and memory and exposes
   await flushEffects();
   assert.ok(calls.some((call) => call.name === 'persistMessages'));
   assert.ok(calls.some((call) => call.name === 'persistSettings'));
+});
+
+
+test('AssistantProvider preserves an explicitly saved server provider', async () => {
+  resetHarness();
+  await loadModule();
+  loadedState = {
+    messages: [],
+    settings: { aiProvider: 'server', aiModel: 'openrouter/free', aiBaseUrl: '' },
+    memories: [],
+  };
+  renderProvider();
+  await flushEffects();
+  const restored = renderProvider();
+  assert.equal(restored.ready, true);
+  assert.equal(restored.settings.aiProvider, 'server');
+  assert.equal(restored.settings.aiModel, 'openrouter/free');
+  assert.equal(restored.settings.aiBaseUrl, '');
 });
 
 test('useAssistant rejects access outside AssistantProvider', async () => {

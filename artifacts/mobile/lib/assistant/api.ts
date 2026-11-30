@@ -3,7 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import type { AssistantSettings, ChatAttachmentReference } from '@/lib/assistant/types';
 import { getTranscriptionLanguageCode } from './transcriptionLanguage';
 import { getOwnerToken } from './ownerAuth';
-import { AI_PROVIDER_PRESETS, getProviderApiKey, normalizeProviderBaseUrl, normalizeTarmacBaseUrl } from './providerSettings';
+import { AI_PROVIDER_PRESETS, getLocalOmniRouteApiKey, getProviderApiKey, normalizeProviderBaseUrl, normalizeTarmacBaseUrl } from './providerSettings';
 import { evaluateSafeExpression, isFreeOpenRouterModel, LocalAgenticWorkflowError, normalizeLocalOmniRouteBaseUrl, runLocalAgenticWorkflow, type LocalAgentCompletion, type LocalAgentMessage, type LocalAgentStage } from './localOmniRouteCore';
 
 // This repository deploys its own Worker; do not send native APK traffic to the
@@ -456,7 +456,7 @@ async function requestTarmacWithFallback(
     { id: 'gemini', model: 'gemini-2.5-flash' },
   ] as const;
   let lastError: unknown;
-  const run = async (baseUrl: string, selectedModel: string, key: string | null) => {
+  const run = async (baseUrl: string, selectedModel: string, key: string) => {
     let emitted = false;
     try {
       const result = await requestLocalOmniRoute(baseUrl, selectedModel, key, messages, options, (chunk) => {
@@ -473,7 +473,6 @@ async function requestTarmacWithFallback(
 
   const primary = await run(tarmacUrl, model, apiKey);
   if (primary) return primary.result;
-
   for (const fallback of fallbacks) {
     const key = await getProviderApiKey(fallback.id);
     const preset = AI_PROVIDER_PRESETS.find((item) => item.id === fallback.id);

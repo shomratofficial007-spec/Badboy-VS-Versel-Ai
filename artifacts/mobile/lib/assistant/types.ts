@@ -29,7 +29,7 @@ export type DeveloperEngineMode = 'native' | 'copilot' | 'auto';
 export type ThemeName = 'badboy' | 'neon' | 'ocean' | 'purple' | 'emerald' | 'sunset' | 'light';
 
 export interface AssistantSettings {
-  /** Selected provider; Tarmac is the default on-device provider. */
+  /** Fresh installs use on-device Tarmac; persisted provider selections remain authoritative. */
   aiProvider: 'server' | 'tarmac' | 'openai' | 'openrouter' | 'gemini' | 'groq' | 'together' | 'cerebras' | 'sambanova' | 'mistral' | 'cloudflare' | 'cohere' | 'nvidia' | 'custom';
   aiModel: string;
   aiBaseUrl: string;
@@ -54,7 +54,9 @@ export interface AssistantSettings {
   floatingAssistantEnabled: boolean;
   autoSubmitVoice: boolean;
   voiceLanguage: string;
+  /** Installed device/browser TTS voice; null uses the default/cloud voice. */
   voiceIdentifier?: string | null;
+  /** Last selected installed TTS voice for each language family (e.g. en, bn). */
   voiceIdentifiersByLanguage?: Record<string, string>;
   roadmap: {
     webDevelopment: boolean;

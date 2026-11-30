@@ -7,7 +7,6 @@ import React, {
   useState,
 } from 'react';
 import { readLocalState, persistMessages, persistSettings, removeMemoryNote, storeMemoryNote, updateMemoryNote } from '@/lib/assistant/storage';
-import { ensureTarmacProviderConfigured } from '@/lib/assistant/providerSettings';
 import { DEFAULT_SETTINGS, type AssistantSettings, type ChatMessage, type MemoryNote } from '@/lib/assistant/types';
 
 interface AssistantContextValue {
@@ -51,32 +50,13 @@ export function AssistantProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([
-      readLocalState(),
-      ensureTarmacProviderConfigured().then(() => null).catch((cause) =>
-        cause instanceof Error ? cause.message : 'Tarmac SecureStore provisioning failed.',
-      ),
-    ])
-      .then(([state, provisioningError]) => {
+    readLocalState()
+      .then((state) => {
         if (!mounted) return;
         setMessagesState(state.messages);
         setMemories(state.memories);
-        const savedSettings = state.settings;
-        const shouldMigrateLegacyServer = savedSettings.aiProvider === 'server' &&
-          (savedSettings.aiModel === 'openrouter/free' || !savedSettings.aiModel) &&
-          !savedSettings.aiBaseUrl;
-        const mergedSettings = {
-          ...DEFAULT_SETTINGS,
-          ...savedSettings,
-          roadmap: { ...DEFAULT_SETTINGS.roadmap, ...savedSettings.roadmap },
-        };
-        if (shouldMigrateLegacyServer) {
-          mergedSettings.aiProvider = 'tarmac';
-          mergedSettings.aiModel = 'best';
-          mergedSettings.aiBaseUrl = 'http://127.0.0.1:8000/v1';
-        }
-        setSettings(mergedSettings);
-        setStorageError(provisioningError ?? state.storageError ?? null);
+        setSettings({ ...DEFAULT_SETTINGS, ...state.settings, roadmap: { ...DEFAULT_SETTINGS.roadmap, ...state.settings.roadmap } });
+        setStorageError(state.storageError ?? null);
         setReady(true);
       })
       .catch((cause) => {
