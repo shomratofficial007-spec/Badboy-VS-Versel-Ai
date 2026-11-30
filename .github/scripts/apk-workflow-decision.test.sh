@@ -15,8 +15,8 @@ assert_decision() {
 
 assert_decision success 2 2 0 0
 assert_decision success 2 1 0 1
+assert_decision success 1 1 0 0
 assert_decision pending 2 0 1 1
-assert_decision success 2 1 0 1
 assert_decision failure 2 0 0 2
 assert_decision pending 0 0 0 0
 assert_decision pending 2 1 1 0
