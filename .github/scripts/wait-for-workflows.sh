@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+source .github/scripts/apk-workflow-decision.sh
+
 : "${GH_TOKEN:?GH_TOKEN is required}"
 : "${WORKFLOW_NAMES:?WORKFLOW_NAMES is required}"
 : "${PR_HEAD_SHA:?PR_HEAD_SHA is required}"
@@ -109,22 +111,28 @@ for attempt in $(seq 1 360); do
 
       if [[ "${status}" != "completed" ]]; then
         apk_pending=$((apk_pending + 1))
-      elif [[ "${conclusion}" != "success" ]]; then
-        echo "::error::APK workflow '${workflow_name}' concluded '${conclusion}'."
+      elif [[ "${conclusion}" == "success" ]]; then
+        apk_success=$((apk_success + 1))
+      else
+        echo "APK alternative '${workflow_name}' concluded '${conclusion}'."
         apk_failed=$((apk_failed + 1))
       fi
     done
 
-    if [[ "${apk_found}" -eq 0 ]]; then
-      echo "Waiting for either APK workflow to be created for ${PR_HEAD_SHA}."
-      pending=$((pending + 1))
-    elif [[ "${apk_failed}" -gt 0 ]]; then
-      failed=$((failed + apk_failed))
-    elif [[ "${apk_pending}" -gt 0 ]]; then
-      pending=$((pending + apk_pending))
-    else
-      echo "At least one applicable APK workflow ran; all triggered APK workflows passed."
-    fi
+    apk_decision="$(apk_workflow_decision "${apk_found}" "${apk_success}" "${apk_pending}" "${apk_failed}")"
+    case "${apk_decision}" in
+      success)
+        echo "At least one applicable APK workflow succeeded; all triggered APK workflows completed."
+        ;;
+      pending)
+        echo "Waiting for an applicable APK workflow to finish successfully."
+        pending=$((pending + 1))
+        ;;
+      failure)
+        echo "::error::No triggered APK workflow succeeded for ${PR_HEAD_SHA}."
+        failed=$((failed + 1))
+        ;;
+    esac
   fi
 
   if [[ "${failed}" -gt 0 ]]; then
