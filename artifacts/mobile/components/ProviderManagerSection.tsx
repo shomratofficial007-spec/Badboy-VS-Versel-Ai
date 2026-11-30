@@ -11,6 +11,9 @@ import {
   saveProviderApiKey,
   normalizeProviderBaseUrl,
   normalizeTarmacBaseUrl,
+  getTarmacConnectionFailureMessage,
+  getTarmacConnectionStatusMessage,
+  type TarmacConnectionState,
   type AIProviderId,
   saveLocalOmniRouteApiKey,
   getLocalOmniRouteApiKey,
@@ -34,6 +37,7 @@ export function ProviderManagerSection() {
   const [keyDraft, setKeyDraft] = useState('');
   const [keyConfigured, setKeyConfigured] = useState(false);
   const [models, setModels] = useState<string[]>([]);
+  const [tarmacConnectionState, setTarmacConnectionState] = useState<TarmacConnectionState>('idle');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [fallbackProvider, setFallbackProvider] = useState(settings.aiFallbackProvider ?? 'none');
@@ -67,6 +71,7 @@ export function ProviderManagerSection() {
     setModel(settings.aiModel || (providerId === 'tarmac' ? 'best' : ''));
     setKeyDraft('');
     setModels([]);
+    setTarmacConnectionState('idle');
     setError('');
     setFallbackProvider(settings.aiFallbackProvider ?? 'none');
     setFallbackModel(settings.aiFallbackModel ?? '');
@@ -102,6 +107,7 @@ export function ProviderManagerSection() {
     });
     setBaseUrl(nextBaseUrl);
     setModel(id === 'server' ? 'openrouter/free' : id === 'tarmac' ? 'best' : '');
+    setTarmacConnectionState('idle');
   };
 
   const saveKey = async () => {
@@ -117,6 +123,7 @@ export function ProviderManagerSection() {
       await saveProviderApiKey(providerId, keyDraft);
       setKeyConfigured(true);
       if (providerId === 'tarmac') {
+        setTarmacConnectionState('idle');
         updateSettings({ aiProvider: 'tarmac', aiBaseUrl: tarmacBaseUrl, aiModel: tarmacModel });
         setBaseUrl(tarmacBaseUrl);
         setModel(tarmacModel);
@@ -136,6 +143,7 @@ export function ProviderManagerSection() {
     try {
       await deleteProviderApiKey(providerId);
       setKeyConfigured(false);
+      if (providerId === 'tarmac') setTarmacConnectionState('idle');
       if (providerId === 'openrouter') setFreeBackupKeyConfigured(false);
       setKeyDraft('');
       Alert.alert('মুছে ফেলা হয়েছে', 'এই Provider-এর API Key সরানো হয়েছে।');
@@ -146,6 +154,8 @@ export function ProviderManagerSection() {
 
   const loadModels = async () => {
     if (providerId === 'server') return;
+    const isTarmac = providerId === 'tarmac';
+    if (isTarmac) setTarmacConnectionState('checking');
     setBusy(true);
     setError('');
     try {
@@ -153,9 +163,15 @@ export function ProviderManagerSection() {
       if (!key) throw new Error('প্রথমে API Key সংরক্ষণ করুন।');
       const found = await fetchProviderModels(baseUrl, key, providerId);
       setModels(found);
+      if (isTarmac) setTarmacConnectionState('connected');
       if (found.length === 0) setError('এই Provider কোনো Model ফেরত দেয়নি। Model ID নিজে লিখতে পারো।');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Model list পাওয়া যায়নি।');
+      if (isTarmac) {
+        setTarmacConnectionState('failed');
+        setError(getTarmacConnectionFailureMessage(cause));
+      } else {
+        setError(cause instanceof Error ? cause.message : 'Model list পাওয়া যায়নি।');
+      }
     } finally {
       setBusy(false);
     }
@@ -273,7 +289,7 @@ export function ProviderManagerSection() {
       ) : (
         <>
           <Text style={{ color: colors.foreground, fontWeight: '700', fontSize: 13 }}>API Base URL / Proxy Endpoint</Text>
-          <TextInput value={baseUrl} onChangeText={setBaseUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://api.example.com/v1" placeholderTextColor={colors.mutedForeground} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 11, color: colors.foreground, fontSize: 13 }} />
+          <TextInput value={baseUrl} onChangeText={(value) => { setBaseUrl(value); if (providerId === 'tarmac') setTarmacConnectionState('idle'); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="https://api.example.com/v1" placeholderTextColor={colors.mutedForeground} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 11, color: colors.foreground, fontSize: 13 }} />
           <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>{['cloudflare', 'cohere', 'nvidia'].includes(providerId) ? (providerId === 'cloudflare' ? 'Cloudflare Workers AI Base URL-এ Account ID যুক্ত করুন: https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1 । Model ID হাতে লিখুন।' : 'এই Provider-এর Model ID হাতে লিখুন। Chat request Cloudflare Worker-এর মাধ্যমে যাবে; Worker API Key সংরক্ষণ করে না।') : providerId === 'tarmac' ? 'Tarmac request সরাসরি এই ফোনের 127.0.0.1:8000 service-এ যাবে; Cloudflare Worker-এ API Key বা localhost request পাঠানো হবে না.' : 'OpenAI-compatible HTTPS endpoint প্রয়োজন। Chat ও model-list request Cloudflare Worker-এর মাধ্যমে যাবে; Worker API Key সংরক্ষণ করে না। Custom proxy-তে localhost বা private IP ব্যবহার করা যাবে না.'}</Text>
           <Text style={{ color: colors.foreground, fontWeight: '700', fontSize: 13 }}>API Key</Text>
           <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, flexDirection: 'row', alignItems: 'center', paddingRight: 10 }}>
@@ -289,10 +305,20 @@ export function ProviderManagerSection() {
           </View>
           <Text style={{ color: colors.foreground, fontWeight: '700', fontSize: 13 }}>Model ID</Text>
           <TextInput value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false} placeholder="e.g. gpt-4o-mini / gemini-2.5-flash" placeholderTextColor={colors.mutedForeground} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 11, color: colors.foreground, fontSize: 13 }} />
+          {providerId === 'tarmac' ? (
+            <View style={{ borderRadius: 10, padding: 10, backgroundColor: colors.secondary, gap: 4 }}>
+              <Text accessibilityRole="status" style={{ color: tarmacConnectionState === 'connected' ? colors.primary : colors.foreground, fontSize: 11, fontWeight: '700' }}>
+                {getTarmacConnectionStatusMessage(tarmacConnectionState, keyConfigured, models.length)}
+              </Text>
+              <Text style={{ color: colors.mutedForeground, fontSize: 10, lineHeight: 15 }}>
+                Test করলে ফোন থেকে সরাসরি /v1/models যাচাই হবে। Termux-এর Tarmac service একই ফোনে চালু থাকতে হবে; API Key শুধু Secure Storage-এ থাকবে।
+              </Text>
+            </View>
+          ) : null}
           {!['cloudflare', 'cohere', 'nvidia'].includes(providerId) ? (
             <Pressable onPress={() => void loadModels()} disabled={busy || !keyConfigured} style={{ minHeight: 40, borderRadius: 11, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, opacity: busy || !keyConfigured ? 0.5 : 1 }}>
               {busy ? <ActivityIndicator size="small" color={colors.primary} /> : <Feather name="refresh-cw" size={14} color={colors.primary} />}
-              <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>Fetch available models</Text>
+              <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700' }}>{providerId === 'tarmac' ? 'Test Tarmac connection & fetch models' : 'Fetch available models'}</Text>
             </Pressable>
           ) : null}
           {models.length > 0 ? <ScrollView nestedScrollEnabled style={{ maxHeight: 180, borderWidth: 1, borderColor: colors.border, borderRadius: 11 }} contentContainerStyle={{ padding: 6, gap: 4 }}>
