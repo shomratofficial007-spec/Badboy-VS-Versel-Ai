@@ -30,6 +30,17 @@ describe("PR-Agent workflow security", () => {
     expect(workflow).toContain("github.event_name == 'issue_comment'");
   });
 
+
+  it("requires a same-repository PR before exposing the Gemini key to comment-triggered runs", () => {
+    expect(workflow).toContain("Verify owner comment targets an in-repository PR");
+    expect(workflow).toContain("gh api \"repos/${REPOSITORY}/pulls/${PR_NUMBER}\"");
+    expect(workflow).toContain("head.repo.full_name");
+    expect(workflow).toContain("if: github.event_name != 'issue_comment' || steps.pr-scope.outputs.allowed == 'true'");
+    expect(workflow).toContain('echo "allowed=false"');
+    expect(workflow.indexOf("Verify owner comment targets an in-repository PR")).toBeLessThan(workflow.indexOf("Run pinned PR-Agent image"));
+    expect(workflow.indexOf("Run pinned PR-Agent image")).toBeLessThan(workflow.indexOf("GOOGLE_AI_STUDIO.GEMINI_API_KEY:"));
+  });
+
   it("passes the Gemini key only to the pinned action step", () => {
     expect(workflow).toContain("GOOGLE_AI_STUDIO.GEMINI_API_KEY: " + githubExpression);
     expect(workflow).not.toMatch(/^\s+GEMINI_API_KEY:\s*\$\{\{\s*secrets\.GEMINI_API_KEY/m);
