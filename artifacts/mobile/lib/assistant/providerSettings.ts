@@ -9,7 +9,13 @@ import {
   parseProviderModelIds,
 } from './providerSettingsCore';
 
-export { normalizeProviderBaseUrl, normalizeTarmacBaseUrl } from './providerSettingsCore';
+export {
+  getTarmacConnectionFailureMessage,
+  getTarmacConnectionStatusMessage,
+  normalizeProviderBaseUrl,
+  normalizeTarmacBaseUrl,
+} from './providerSettingsCore';
+export type { TarmacConnectionState } from './providerSettingsCore';
 
 export type AIProviderId = 'server' | 'tarmac' | 'openai' | 'openrouter' | 'gemini' | 'groq' | 'together' | 'cerebras' | 'sambanova' | 'mistral' | 'cloudflare' | 'cohere' | 'nvidia' | 'custom';
 export interface AIProviderPreset { id: Exclude<AIProviderId, 'server'>; label: string; baseUrl: string; }
