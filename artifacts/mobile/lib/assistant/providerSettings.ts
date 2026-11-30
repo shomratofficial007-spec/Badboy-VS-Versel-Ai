@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { fetch as expoFetch } from 'expo/fetch';
 import { apiUrl } from './ownerJsonRequest';
 import { getOwnerToken } from './ownerAuth';
+import { normalizeLocalOmniRouteBaseUrl } from './localOmniRouteCore';
 import {
   createProviderKeyStore,
   normalizeProviderBaseUrl,
@@ -58,6 +59,28 @@ export async function deleteLocalOmniRouteApiKey(): Promise<void> {
     throw new Error('এই ডিভাইসে Secure Storage পাওয়া যাচ্ছে না।');
   }
   await SecureStore.deleteItemAsync(LOCAL_OMNIROUTE_KEY);
+}
+
+/** Local OmniRoute model discovery is a direct phone-to-Termux request; its key never reaches the Worker. */
+export async function fetchLocalOmniRouteModels(baseUrl: string, apiKey: string): Promise<string[]> {
+  const normalizedBaseUrl = normalizeLocalOmniRouteBaseUrl(baseUrl);
+  const cleanApiKey = apiKey.trim();
+  if (!cleanApiKey) throw new Error('Local OmniRoute Bearer API Key SecureStore-এ সংরক্ষণ করুন।');
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+  try {
+    const response = await expoFetch(normalizedBaseUrl + '/models', {
+      method: 'GET',
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + cleanApiKey },
+      signal: controller.signal,
+    });
+    const payload = await response.json().catch(() => ({})) as { data?: unknown; error?: string };
+    if (!response.ok) throw new Error(payload.error ?? 'Local OmniRoute model list failed (HTTP ' + response.status + ').');
+    return parseProviderModelIds(payload);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 /**
