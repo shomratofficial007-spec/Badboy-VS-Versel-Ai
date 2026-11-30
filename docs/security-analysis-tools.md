@@ -21,7 +21,7 @@ The security workflows must not be reported as passed merely because the scanner
 - **Semgrep evidence:** the 2026-11-30 PR scan ran 151 rules over 358 files and reported 0 findings. The SARIF upload still failed, so this is scan output, not a successful GitHub code-scanning check.
 - **Detekt evidence:** SARIF was generated, but the upload failed. The findings were not independently reviewed from a published report.
 - **OWASP ZAP evidence:** the 2026-11-30 PR scan reported 0 High, 0 Medium, 2 Low, and 2 Informational alert types. The Low alerts were Dangerous JS Functions in the generated Expo web bundle and Unix timestamp disclosure in that bundle. The policy passed because there were no Medium/High alerts; the Low findings remain for review.
-- **SonarCloud:** its coverage/quality-gate workflow completed successfully for the audited PR head. This does not replace CodeQL, Detekt, or Semgrep.
+- **SonarCloud:** the coverage workflow completed and imported LCOV, but the scanner log says `Quality Gate check disabled - skipping`. The exact-SHA Coverage Validation job was skipped because upstream workflows failed. No Quality Gate pass is claimed. The workflow does not set `sonar.qualitygate.wait=true`, while Required Validation expects a successful Quality Gate check-run; this is an additional configuration mismatch requiring owner approval.
 
 Until the repository setting and workflow permissions are corrected and the same latest commit SHA has successful checks, CodeQL/Detekt/Semgrep are **blocked**, not clean. Do not bypass the gates or treat a skipped, missing, queued, or failed upload as success.
 
