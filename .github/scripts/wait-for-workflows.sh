@@ -93,6 +93,7 @@ for attempt in $(seq 1 360); do
 
   if [[ "${android_scope}" == true ]]; then
     apk_found=0
+    apk_success=0
     apk_pending=0
     apk_failed=0
     for workflow_name in "${apk_workflows[@]}"; do
