@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeProviderBaseUrl, normalizeTarmacBaseUrl, parseProviderModelIds } from './providerSettingsCore';
+import {
+  getTarmacConnectionFailureMessage,
+  getTarmacConnectionStatusMessage,
+  normalizeProviderBaseUrl,
+  normalizeTarmacBaseUrl,
+  parseProviderModelIds,
+} from './providerSettingsCore';
 
 test('provider base URLs require HTTPS and strip trailing slashes', () => {
   assert.equal(normalizeProviderBaseUrl('https://api.example.com/v1/'), 'https://api.example.com/v1');
@@ -37,7 +43,6 @@ test('provider model parser filters invalid IDs, removes duplicates and caps out
 });
 
 test('Tarmac connection status distinguishes missing key, untested, checking and connected states', () => {
-  const { getTarmacConnectionStatusMessage } = require('./providerSettingsCore') as typeof import('./providerSettingsCore');
   assert.match(getTarmacConnectionStatusMessage('idle', false, 0), /API Key Secure Storage/);
   assert.match(getTarmacConnectionStatusMessage('idle', true, 0), /এখনো পরীক্ষা করা হয়নি/);
   assert.match(getTarmacConnectionStatusMessage('checking', true, 0), /পরীক্ষা করা হচ্ছে/);
@@ -45,7 +50,6 @@ test('Tarmac connection status distinguishes missing key, untested, checking and
 });
 
 test('Tarmac connection failures provide actionable local-service or credential guidance', () => {
-  const { getTarmacConnectionFailureMessage } = require('./providerSettingsCore') as typeof import('./providerSettingsCore');
   assert.match(getTarmacConnectionFailureMessage(new Error('HTTP 401 Unauthorized')), /API Key/);
   assert.match(getTarmacConnectionFailureMessage(new Error('Network request failed')), /Termux/);
   assert.match(getTarmacConnectionFailureMessage(new Error('Unexpected response')), /\/v1\/models/);
