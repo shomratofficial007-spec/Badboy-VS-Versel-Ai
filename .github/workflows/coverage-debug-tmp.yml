@@ -1,0 +1,98 @@
+# TEMPORARY coverage probe for PR #155 (delete after diagnosis).
+# Replicates the sonarcloud.yml capture pipeline on node 22 (the CI runtime)
+# and isolates each coverage source so the merged-LCOV gap in
+# functions/api/[[path]].ts (tryGroqTranscription, lines 480-525) can be
+# attributed to a specific runner/capture stage:
+#   probe-vitest-lcov  -> c8+monocart over `pnpm run test:vitest`
+#                         (includes the new functions/vitest/groqTranscription.test.ts)
+#   probe-ntest-lcov   -> c8+monocart over node --test functions.test.ts only
+#   probe-ntest-v8raw  -> raw NODE_V8_COVERAGE JSON from node --test (pre-c8)
+name: coverage-debug-tmp
+
+on:
+  push:
+    branches:
+      - fix/pr155-coverage-debug
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: V8 coverage probe (node 22, exact CI c8 flags)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Probe 1 - c8 monocart over the vitest suite (includes new groq test)
+        run: >-
+          npx --yes --package=c8@10.1.3 --package=monocart-coverage-reports@2 c8 --experimental-monocart
+          --reporter=lcov
+          --reporter=text
+          --all
+          --extension=.ts
+          --extension=.tsx
+          --include='functions/**/*.ts'
+          --include='lib/**/*.ts'
+          --include='artifacts/mobile/**/*.ts'
+          --include='artifacts/mobile/**/*.tsx'
+          --exclude='**/*.test.ts'
+          --exclude='**/*.d.ts'
+          --exclude='**/*.spec.ts'
+          -- sh -c 'pnpm run test:vitest'
+
+      - name: Upload probe 1 (vitest) LCOV
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-vitest-lcov
+          path: coverage/lcov.info
+          if-no-files-found: error
+
+      - name: Probe 2 - c8 monocart over node --test functions.test.ts only
+        run: >-
+          rm -rf coverage &&
+          npx --yes --package=c8@10.1.3 --package=monocart-coverage-reports@2 c8 --experimental-monocart
+          --reporter=lcov
+          --reporter=text
+          --all
+          --extension=.ts
+          --include='functions/**/*.ts'
+          --exclude='**/*.test.ts'
+          --exclude='**/*.d.ts'
+          -- node --experimental-strip-types --experimental-test-isolation=none --test functions/functions.test.ts
+
+      - name: Upload probe 2 (node test) LCOV
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-ntest-lcov
+          path: coverage/lcov.info
+          if-no-files-found: error
+
+      - name: Probe 3 - raw NODE_V8_COVERAGE JSON from node --test (pre-c8)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/v8raw
+          mkdir -p /tmp/v8raw
+          NODE_V8_COVERAGE=/tmp/v8raw node --experimental-strip-types --experimental-test-isolation=none --test functions/functions.test.ts
+          echo "--- raw V8 coverage files ---"
+          ls -la /tmp/v8raw
+
+      - name: Upload probe 3 (raw V8 JSON)
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-ntest-v8raw
+          path: /tmp/v8raw
+          if-no-files-found: warn
