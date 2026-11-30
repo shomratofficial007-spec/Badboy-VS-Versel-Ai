@@ -39,6 +39,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     name: Run PR Agent
+    # Advisory review only: a Gemini 503 must never mark a pull request red or
+    # block the required checks.
+    continue-on-error: true
     steps:
       - name: Verify owner comment targets an in-repository PR
         id: pr-scope
@@ -64,8 +67,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           config.model: "gemini/gemini-3.8-flash"
-          config.fallback_models: '[]'
-          config.num_retries: "1"
+          config.fallback_models: '["gemini/gemini-3.5-flash-lite"]'
+          config.num_retries: "2"
           github_action_config.auto_review: "true"
           github_action_config.auto_describe: "false"
           github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "synchronize"]'

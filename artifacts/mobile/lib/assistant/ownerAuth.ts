@@ -1,5 +1,6 @@
+import { apiBaseUrl } from './apiDomain';
+
 const OWNER_TOKEN_KEY = 'badboy-owner-token-v1';
-const DEFAULT_NATIVE_API_DOMAIN = 'https://badboy-vs-versel-ai.shomratofficial007.workers.dev';
 
 let activeToken: string | null = null;
 const OWNER_AUTH_TIMEOUT_MS = 12_000;
@@ -27,9 +28,7 @@ function authApiUrl() {
   ) {
     return `${window.location.origin}/api/auth/verify`;
   }
-  const domain = process.env.EXPO_PUBLIC_DOMAIN?.trim() || DEFAULT_NATIVE_API_DOMAIN;
-  const baseUrl = domain.startsWith('http') ? domain : `https://${domain}`;
-  return `${baseUrl.replace(/\/$/, '')}/api/auth/verify`;
+  return `${apiBaseUrl()}/api/auth/verify`;
 }
 
 export async function getOwnerToken(): Promise<string | null> {

@@ -44,26 +44,6 @@ paths:
             text/event-stream: {}
         "503":
           description: AI integration is not configured
-  /assistant/voice:
-    post:
-      operationId: replyToAssistantVoice
-      tags: [assistant]
-      summary: Send one audio turn and receive a transcript with spoken audio
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AssistantVoiceRequest"
-      responses:
-        "200":
-          description: One voice response; audio is WAV encoded as base64
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AssistantVoiceResponse"
-        "503":
-          description: AI integration is not configured
 components:
   schemas:
     HealthStatus:
@@ -87,31 +67,4 @@ components:
           type: boolean
       required:
         - message
-    AssistantVoiceRequest:
-      type: object
-      properties:
-        audio:
-          type: string
-          description: Base64-encoded audio recorded for this turn only
-        personality:
-          type: string
-          maxLength: 1000
-        developerMode:
-          type: boolean
-      required:
-        - audio
-    AssistantVoiceResponse:
-      type: object
-      properties:
-        transcript:
-          type: string
-        audioBase64:
-          type: string
-        audioFormat:
-          type: string
-          enum: [wav]
-      required:
-        - transcript
-        - audioBase64
-        - audioFormat
 

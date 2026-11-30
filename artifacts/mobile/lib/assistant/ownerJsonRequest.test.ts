@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createOwnerJsonRequester } from "./ownerJsonRequest";
 
+process.env.EXPO_PUBLIC_DOMAIN = "worker.example";
+
 test("adds the verified owner token and JSON body to a POST request", async () => {
   let sentUrl = "";
   let sentInit: RequestInit | undefined;

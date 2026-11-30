@@ -9,11 +9,12 @@ import { AssistantProvider, useAssistant } from '@/context/AssistantContext';
 import { OwnerAuthProvider, useOwnerAuth } from '@/context/OwnerAuthContext';
 import { setAuthTokenGetter, setBaseUrl } from '@workspace/api-client-react';
 import { getOwnerToken } from '@/lib/assistant/ownerAuth';
+import { apiBaseUrl, configuredApiDomain } from '@/lib/assistant/apiDomain';
 import { canDrawFloatingAssistant, startFloatingAssistant, stopFloatingAssistant } from '@/lib/assistant/jarvis';
 import { Stack } from 'expo-router';
 
-const domain = process.env.EXPO_PUBLIC_DOMAIN;
-setBaseUrl(domain ? `https://${domain}` : null);
+const domain = configuredApiDomain();
+setBaseUrl(domain ? apiBaseUrl(domain) : null);
 setAuthTokenGetter(getOwnerToken);
 
 const queryClient = new QueryClient();

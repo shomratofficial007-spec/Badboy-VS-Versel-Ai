@@ -35,23 +35,3 @@ export const StreamAssistantChatBody = zod.object({
 export const StreamAssistantChatResponse = zod.unknown()
 
 
-/**
- * @summary Send one audio turn and receive a transcript with spoken audio
- */
-export const replyToAssistantVoiceBodyPersonalityMax = 1000;
-
-
-
-export const ReplyToAssistantVoiceBody = zod.object({
-  "audio": zod.string().describe('Base64-encoded audio recorded for this turn only'),
-  "personality": zod.string().max(replyToAssistantVoiceBodyPersonalityMax).optional(),
-  "developerMode": zod.boolean().optional()
-})
-
-export const ReplyToAssistantVoiceResponse = zod.object({
-  "transcript": zod.string(),
-  "audioBase64": zod.string(),
-  "audioFormat": zod.enum(['wav'])
-})
-
-
