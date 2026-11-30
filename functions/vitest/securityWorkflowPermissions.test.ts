@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 function readWorkflowPermissions(fileName: string): Record<string, string> {
-  const source = readFileSync(new URL(\`../../.github/workflows/\${fileName}\`, import.meta.url), "utf8");
+  const source = readFileSync(new URL("../../.github/workflows/" + fileName, import.meta.url), "utf8");
   const match = source.match(/^permissions:\s*\n((?:^[ \t]+[a-z-]+:\s*[a-z-]+\s*\n)+)/m);
-  if (!match) throw new Error(\`Missing explicit workflow permissions in \${fileName}\`);
+  if (!match) throw new Error("Missing explicit workflow permissions in " + fileName);
   return Object.fromEntries(
     match[1].trim().split("\n").map((line) => {
       const [name, value] = line.trim().split(/:\s*/);
