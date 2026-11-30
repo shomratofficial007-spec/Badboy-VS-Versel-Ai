@@ -307,7 +307,7 @@ export function ProviderManagerSection() {
           <TextInput value={model} onChangeText={setModel} autoCapitalize="none" autoCorrect={false} placeholder="e.g. gpt-4o-mini / gemini-2.5-flash" placeholderTextColor={colors.mutedForeground} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 11, color: colors.foreground, fontSize: 13 }} />
           {providerId === 'tarmac' ? (
             <View style={{ borderRadius: 10, padding: 10, backgroundColor: colors.secondary, gap: 4 }}>
-              <Text accessibilityRole="status" style={{ color: tarmacConnectionState === 'connected' ? colors.primary : colors.foreground, fontSize: 11, fontWeight: '700' }}>
+              <Text accessibilityLiveRegion="polite" style={{ color: tarmacConnectionState === 'connected' ? colors.primary : colors.foreground, fontSize: 11, fontWeight: '700' }}>
                 {getTarmacConnectionStatusMessage(tarmacConnectionState, keyConfigured, models.length)}
               </Text>
               <Text style={{ color: colors.mutedForeground, fontSize: 10, lineHeight: 15 }}>
