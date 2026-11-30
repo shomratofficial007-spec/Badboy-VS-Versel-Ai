@@ -7,6 +7,7 @@ import {
   AI_PROVIDER_PRESETS,
   deleteProviderApiKey,
   fetchProviderModels,
+  fetchLocalOmniRouteModels,
   getProviderApiKey,
   saveProviderApiKey,
   normalizeProviderBaseUrl,
@@ -17,7 +18,13 @@ import {
   deleteLocalOmniRouteApiKey,
   getProviderApiKey as getStoredProviderApiKey,
 } from '@/lib/assistant/providerSettings';
-import { isFreeOpenRouterModel, normalizeLocalOmniRouteBaseUrl } from '@/lib/assistant/localOmniRouteCore';
+import {
+  getLocalOmniRouteConnectionFailureMessage,
+  getLocalOmniRouteConnectionStatusMessage,
+  isFreeOpenRouterModel,
+  normalizeLocalOmniRouteBaseUrl,
+  type LocalOmniRouteConnectionState,
+} from '@/lib/assistant/localOmniRouteCore';
 
 const PROVIDERS: Array<{ id: AIProviderId; label: string }> = [
   { id: 'server', label: 'Server AI' },
@@ -45,11 +52,15 @@ export function ProviderManagerSection() {
   const [localKeyDraft, setLocalKeyDraft] = useState('');
   const [localKeyConfigured, setLocalKeyConfigured] = useState(false);
   const [freeBackupKeyConfigured, setFreeBackupKeyConfigured] = useState(false);
+  const [localConnectionState, setLocalConnectionState] = useState<LocalOmniRouteConnectionState>('idle');
+  const [localModels, setLocalModels] = useState<string[]>([]);
 
   useEffect(() => {
     setLocalUrl(settings.localOmniRouteBaseUrl ?? '');
     setLocalModel(settings.localOmniRouteModel ?? '');
     setLocalFallbackModel(settings.localOmniRouteFallbackModel ?? 'openrouter/free');
+    setLocalConnectionState('idle');
+    setLocalModels([]);
     let active = true;
     void Promise.all([getLocalOmniRouteApiKey(), getStoredProviderApiKey('openrouter')]).then(([localKey, backupKey]) => {
       if (active) {
@@ -187,16 +198,40 @@ export function ProviderManagerSection() {
     try {
       await saveLocalOmniRouteApiKey(localKeyDraft);
       setLocalKeyConfigured(true);
+      setLocalConnectionState('idle');
+      setLocalModels([]);
       setLocalKeyDraft('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Local API Key সংরক্ষণ করা যায়নি।');
     } finally { setBusy(false); }
   };
 
+  const testLocalConnection = async () => {
+    setBusy(true);
+    setError('');
+    setLocalModels([]);
+    setLocalConnectionState('checking');
+    try {
+      const key = await getLocalOmniRouteApiKey();
+      if (!key) throw new Error('Local OmniRoute Bearer API Key SecureStore-এ সংরক্ষণ করুন।');
+      const found = await fetchLocalOmniRouteModels(localUrl, key);
+      setLocalModels(found);
+      setLocalConnectionState('connected');
+      if (found.length === 0) setError('Local OmniRoute কোনো Model ফেরত দেয়নি। Model ID হাতে লিখতে পারো।');
+    } catch (cause) {
+      setLocalConnectionState('failed');
+      setError(getLocalOmniRouteConnectionFailureMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeLocalKey = async () => {
     try {
       await deleteLocalOmniRouteApiKey();
       setLocalKeyConfigured(false);
+      setLocalConnectionState('idle');
+      setLocalModels([]);
       setLocalKeyDraft('');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Local API Key সরানো যায়নি।');
@@ -233,11 +268,31 @@ export function ProviderManagerSection() {
           </View>
           <Switch value={settings.localOmniRouteEnabled} onValueChange={(value) => updateSettings({ localOmniRouteEnabled: value, localOmniRouteFallbackEnabled: true })} />
         </View>
-        <TextInput value={localUrl} onChangeText={setLocalUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://127.0.0.1:20128/v1" placeholderTextColor={colors.mutedForeground} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 11, padding: 10, color: colors.foreground, fontSize: 12 }} />
+        <TextInput value={localUrl} onChangeText={(value) => { setLocalUrl(value); setLocalConnectionState('idle'); setLocalModels([]); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://127.0.0.1:20128/v1" placeholderTextColor={colors.mutedForeground} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 11, padding: 10, color: colors.foreground, fontSize: 12 }} />
         <TextInput value={localModel} onChangeText={setLocalModel} autoCapitalize="none" autoCorrect={false} placeholder="Local model ID" placeholderTextColor={colors.mutedForeground} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 11, padding: 10, color: colors.foreground, fontSize: 12 }} />
         <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>OmniRoute-এর /v1/models থেকে exact Model ID দিন; ছবি বুঝতে vision-capable model লাগবে।</Text>
         <TextInput value={localKeyDraft} onChangeText={setLocalKeyDraft} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={localKeyConfigured ? 'Local OmniRoute Bearer Key saved · replace if needed' : 'Required OmniRoute Bearer API Key'} placeholderTextColor={colors.mutedForeground} style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 11, padding: 10, color: colors.foreground, fontSize: 12 }} />
         <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>OmniRoute-এর Authorization: Bearer key প্রয়োজন; Key শুধু এই ফোনের Secure Storage-এ থাকবে।</Text>
+        <View style={{ borderRadius: 10, padding: 10, backgroundColor: colors.secondary, gap: 4 }}>
+          <Text accessibilityLiveRegion="polite" style={{ color: localConnectionState === 'connected' ? colors.primary : colors.foreground, fontSize: 11, fontWeight: '700' }}>
+            {getLocalOmniRouteConnectionStatusMessage(localConnectionState, localKeyConfigured, localModels.length)}
+          </Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 10, lineHeight: 15 }}>Test করলে ফোন থেকে সরাসরি Termux-এর /v1/models endpoint যাচাই হবে। API Key শুধু Secure Storage-এ থাকবে।</Text>
+        </View>
+        <Pressable onPress={() => void testLocalConnection()} disabled={busy || !localKeyConfigured || !localUrl.trim()} style={{ minHeight: 38, borderRadius: 10, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, opacity: busy || !localKeyConfigured || !localUrl.trim() ? 0.5 : 1 }}>
+          {busy ? <ActivityIndicator size="small" color={colors.primary} /> : <Feather name="wifi" size={14} color={colors.primary} />}
+          <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: '700' }}>Test Local OmniRoute & fetch models</Text>
+        </Pressable>
+        {localModels.length > 0 ? <View style={{ gap: 5 }}>
+          <Text style={{ color: colors.mutedForeground, fontSize: 10 }}>Available models · tap one to select</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {localModels.slice(0, 30).map((modelId) => (
+              <Pressable key={modelId} onPress={() => setLocalModel(modelId)} style={{ borderWidth: 1, borderColor: localModel === modelId ? colors.primary : colors.border, backgroundColor: localModel === modelId ? colors.secondary : colors.background, borderRadius: 9, paddingHorizontal: 9, minHeight: 32, justifyContent: 'center' }}>
+                <Text style={{ color: localModel === modelId ? colors.primary : colors.foreground, fontSize: 10, fontWeight: localModel === modelId ? '800' : '500' }}>{modelId}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View> : null}
         <View style={{ flexDirection: 'row', gap: 7 }}>
           <Pressable onPress={() => void saveLocalKey()} disabled={!localKeyDraft.trim() || busy} style={{ flex: 1, minHeight: 38, borderRadius: 10, backgroundColor: colors.secondary, alignItems: 'center', justifyContent: 'center', opacity: !localKeyDraft.trim() || busy ? 0.5 : 1 }}>
             <Text style={{ color: colors.secondaryForeground, fontSize: 11, fontWeight: '700' }}>Save Local Key</Text>
