@@ -2,7 +2,7 @@ name: PR Agent with Gemini
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review, synchronize, edited]
+    types: [opened, reopened, ready_for_review, synchronize]
   issue_comment:
     types: [created]
 
@@ -50,6 +50,6 @@ jobs:
           config.num_retries: "1"
           github_action_config.auto_review: "true"
           github_action_config.auto_describe: "false"
-          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "synchronize", "edited"]'
+          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "synchronize"]'
           config.git_provider: "github"
           config.allow_bugs: "true"
