@@ -13,7 +13,14 @@ test("configuredApiDomain trims input, strips trailing slashes, and rejects blan
   assert.equal(configuredApiDomain("https://worker.example///"), "https://worker.example");
   assert.equal(configuredApiDomain(""), null);
   assert.equal(configuredApiDomain("   "), null);
-  assert.equal(configuredApiDomain(undefined), null);
+
+  const originalDomain = process.env.EXPO_PUBLIC_DOMAIN;
+  delete process.env.EXPO_PUBLIC_DOMAIN;
+  try {
+    assert.equal(configuredApiDomain(undefined), null);
+  } finally {
+    if (originalDomain !== undefined) process.env.EXPO_PUBLIC_DOMAIN = originalDomain;
+  }
 });
 
 test("apiBaseUrl adds https when the scheme is missing and keeps an explicit scheme", () => {
