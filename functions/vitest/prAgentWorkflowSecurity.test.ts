@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const workflow = readFileSync(new URL("../../.github/workflows/pr_agent.yml", import.meta.url), "utf8");
+const githubExpression = "$" + "{{ secrets.GEMINI_API_KEY }}";
 
 describe("PR-Agent workflow security", () => {
   it("pins the official PR-Agent image by immutable digest", () => {
@@ -29,7 +30,7 @@ describe("PR-Agent workflow security", () => {
   });
 
   it("passes the Gemini key only to the pinned action step", () => {
-    expect(workflow).toContain("GOOGLE_AI_STUDIO.GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}");
+    expect(workflow).toContain("GOOGLE_AI_STUDIO.GEMINI_API_KEY: " + githubExpression);
     expect(workflow).not.toMatch(/^\s+GEMINI_API_KEY:\s*\$\{\{\s*secrets\.GEMINI_API_KEY/m);
   });
 });
