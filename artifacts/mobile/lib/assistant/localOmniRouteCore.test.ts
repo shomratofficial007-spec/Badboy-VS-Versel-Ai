@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   LocalAgenticWorkflowError,
   evaluateSafeExpression,
+  getLocalOmniRouteConnectionFailureMessage,
+  getLocalOmniRouteConnectionStatusMessage,
   isFreeOpenRouterModel,
   normalizeLocalOmniRouteBaseUrl,
   runLocalAgenticWorkflow,
@@ -26,6 +28,20 @@ test('local OmniRoute accepts only loopback/private HTTP or HTTPS hosts', () => 
   ]) {
     assert.throws(() => normalizeLocalOmniRouteBaseUrl(value), value);
   }
+});
+
+test('Local OmniRoute readiness status distinguishes missing key, idle, checking and connected states', () => {
+  assert.match(getLocalOmniRouteConnectionStatusMessage('idle', false, 0), /Bearer API Key Secure Storage/);
+  assert.match(getLocalOmniRouteConnectionStatusMessage('idle', true, 0), /এখনো পরীক্ষা করা হয়নি/);
+  assert.match(getLocalOmniRouteConnectionStatusMessage('checking', true, 0), /পরীক্ষা করা হচ্ছে/);
+  assert.equal(getLocalOmniRouteConnectionStatusMessage('connected', true, 4), 'Local OmniRoute connected · 4 model(s) available.');
+  assert.match(getLocalOmniRouteConnectionStatusMessage('failed', true, 0), /Termux/);
+});
+
+test('Local OmniRoute connection failures give actionable key, service and protocol guidance', () => {
+  assert.match(getLocalOmniRouteConnectionFailureMessage(new Error('HTTP 401 Unauthorized')), /Bearer API Key/);
+  assert.match(getLocalOmniRouteConnectionFailureMessage(new Error('Network request failed')), /Termux/);
+  assert.match(getLocalOmniRouteConnectionFailureMessage(new Error('Unexpected response')), /\/v1\/models/);
 });
 
 test('local calculator evaluates safe arithmetic and rejects code or division by zero', () => {
