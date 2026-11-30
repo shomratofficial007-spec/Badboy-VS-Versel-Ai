@@ -40,7 +40,25 @@ jobs:
     timeout-minutes: 15
     name: Run PR Agent
     steps:
+      - name: Verify owner comment targets an in-repository PR
+        id: pr-scope
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          head_repo="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.repo.full_name // ""')"
+          if [[ "$head_repo" == "$REPOSITORY" ]]; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping PR-Agent for an external fork pull request."
+          fi
       - name: Run pinned PR-Agent image
+        if: github.event_name != 'issue_comment' || steps.pr-scope.outputs.allowed == 'true'
         uses: docker://pragent/pr-agent@sha256:548e894a88071180832b2f4233f734d0acd0db1a879e2fcbaa70bac8b8372ebe
         env:
           GITHUB_TOKEN: ${{ github.token }}
