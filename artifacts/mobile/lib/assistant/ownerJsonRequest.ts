@@ -1,20 +1,8 @@
 import { getOwnerToken } from "./ownerAuth";
-
-const DEFAULT_NATIVE_API_DOMAIN =
-  "https://badboy-vs-versel-ai.shomratofficial007.workers.dev";
+import { resolveApiUrl } from "./apiDomain";
 
 export function apiUrl(path: string): string {
-  if (
-    typeof window !== "undefined" &&
-    typeof window.location?.origin === "string" &&
-    window.location.origin.startsWith("http")
-  ) {
-    return `${window.location.origin}/api${path}`;
-  }
-
-  const domain = process.env.EXPO_PUBLIC_DOMAIN?.trim() || DEFAULT_NATIVE_API_DOMAIN;
-  const baseUrl = domain.startsWith("http") ? domain : `https://${domain}`;
-  return `${baseUrl.replace(/\/$/, "")}/api${path}`;
+  return resolveApiUrl(path);
 }
 
 type OwnerJsonFetch = (input: string, init?: RequestInit) => Promise<Response>;

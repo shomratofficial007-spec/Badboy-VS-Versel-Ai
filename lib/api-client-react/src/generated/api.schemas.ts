@@ -20,24 +20,3 @@ export interface AssistantChatRequest {
   developerMode?: boolean;
 }
 
-export interface AssistantVoiceRequest {
-  /** Base64-encoded audio recorded for this turn only */
-  audio: string;
-  /** @maxLength 1000 */
-  personality?: string;
-  developerMode?: boolean;
-}
-
-export type AssistantVoiceResponseAudioFormat = typeof AssistantVoiceResponseAudioFormat[keyof typeof AssistantVoiceResponseAudioFormat];
-
-
-export const AssistantVoiceResponseAudioFormat = {
-  wav: 'wav',
-} as const;
-
-export interface AssistantVoiceResponse {
-  transcript: string;
-  audioBase64: string;
-  audioFormat: AssistantVoiceResponseAudioFormat;
-}
-

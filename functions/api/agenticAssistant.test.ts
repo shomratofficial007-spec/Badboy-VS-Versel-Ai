@@ -156,7 +156,7 @@ test("model router prioritizes code and reasoning models while retaining free fa
   const code = selectAgentModels([{ role: "user", content: "Debug this TypeScript code" }]);
   const reasoning = selectAgentModels([{ role: "user", content: "Analyze architecture and compare options" }]);
   const general = selectAgentModels([{ role: "user", content: "হ্যালো, কেমন আছো?" }]);
-  assert.equal(code[0], "cohere/north-mini-code:free");
+  assert.equal(code[0], "nvidia/nemotron-3-ultra-550b-a55b:free");
   assert.equal(reasoning[0], "nvidia/nemotron-3.5-lightning:free");
   assert.equal(general[0], "openrouter/free");
   const synthesis = selectAgentModels([{ role: "user", content: "Original request:\ntest\n\nPlan:\nA multi-step plan" }]);
@@ -165,13 +165,13 @@ test("model router prioritizes code and reasoning models while retaining free fa
 });
 
 test("fast model routing prioritizes models with better observed first-token latency", () => {
-  const preferred = ["openrouter/free", "cohere/north-mini-code:free", "nvidia/nemotron-3.5-lightning:free"];
+  const preferred = ["openrouter/free", "nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-lightning:free"];
   const observations = new Map([
     ["openrouter/free", { averageFirstTokenMs: 4_800, samples: 3, failures: 1 }],
-    ["cohere/north-mini-code:free", { averageFirstTokenMs: 1_200, samples: 4, failures: 0 }],
+    ["nvidia/nemotron-3-ultra-550b-a55b:free", { averageFirstTokenMs: 1_200, samples: 4, failures: 0 }],
   ]);
   assert.deepEqual(rankFastModelCandidates(preferred, observations), [
-    "cohere/north-mini-code:free",
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
     "nvidia/nemotron-3.5-lightning:free",
     "openrouter/free",
   ]);

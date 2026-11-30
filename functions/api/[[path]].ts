@@ -10,18 +10,14 @@ import { handleAgentMemorySearchRequest } from "./agentMemory.ts";
 import { handleIntegrationRequest, type IntegrationEnv } from "./integrationHub.ts";
 import { handleAttachmentRequest } from "./attachments.ts";
 import { buildTranscriptionPrompt } from "./transcriptionPrompt.ts";
+import { OPENROUTER_FREE_MODELS, OPENROUTER_FREE_ROUTER } from "./openrouterModels.ts";
 // Cloudflare Worker API: Native Developer Agent controls optional AI provider adapters.
 // Ordinary /api/assistant/chat remains on its existing OpenRouter route.
 
 const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
-const OPENROUTER_MODEL_ID = "openrouter/free";
-const OPENROUTER_FREE_FALLBACKS = [
-  "cohere/north-mini-code:free",
-  "nvidia/nemotron-3.5-lightning:free",
-  "thinkingmachines/inkling:free",
-  "recursive/flint-v1.0:free",
-] as const;
+const OPENROUTER_MODEL_ID = OPENROUTER_FREE_ROUTER;
+const OPENROUTER_FREE_FALLBACKS = OPENROUTER_FREE_MODELS;
 const RETRYABLE_UPSTREAM_STATUSES = new Set([404, 408, 429, 500, 502, 503, 504]);
 
 interface Env {
