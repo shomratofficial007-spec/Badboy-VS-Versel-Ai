@@ -834,14 +834,22 @@ test('transcribeAudio rejects HTTP failures and empty transcripts', async () => 
 });
 
 test('transcribeRecordedAudio validates the recording and reads base64 audio', async () => {
-  const { transcribeRecordedAudio } = await apiPromise;
+  const { resolveAudioFormatFromUri, transcribeRecordedAudio } = await apiPromise;
   requestedFiles.length = 0;
   await assert.rejects(transcribeRecordedAudio('  ', 'bn-BD'), /রেকর্ডিং ফাইল/);
   fileContent = '';
   await assert.rejects(transcribeRecordedAudio('file:///recording.m4a', 'bn-BD'), /অডিও ফাঁকা/);
   fileContent = 'YXVkaW8=';
-  fetchHandler = async () => jsonResponse({ text: 'hello from recording' });
+  let sentFormat = '';
+  fetchHandler = async (_url, init) => {
+    sentFormat = JSON.parse(String(init.body)).format;
+    return jsonResponse({ text: 'hello from recording' });
+  };
   assert.equal(await transcribeRecordedAudio('file:///recording.m4a', 'en-US'), 'hello from recording');
+  assert.equal(sentFormat, 'm4a');
+  assert.equal(resolveAudioFormatFromUri('file:///clip.mp4?cache=1'), 'm4a');
+  assert.equal(resolveAudioFormatFromUri('file:///clip.aac'), 'aac');
+  assert.equal(resolveAudioFormatFromUri('file:///clip.unknown'), 'm4a');
   assert.deepEqual(requestedFiles, ['file:///recording.m4a', 'file:///recording.m4a']);
 });
 

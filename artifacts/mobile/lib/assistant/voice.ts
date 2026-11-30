@@ -154,6 +154,11 @@ export function getNextVoiceLanguage(code: string): string {
   return VOICE_LANGUAGES[(index + 1) % VOICE_LANGUAGES.length].code;
 }
 
+/** Quick header toggle between Bangladeshi Bangla and English without cycling 80+ locales. */
+export function toggleQuickVoiceLanguage(code: string): string {
+  return getVoiceLanguageGroup(code) === 'bn' ? 'en-US' : 'bn-BD';
+}
+
 /** Treat regional variants as one language so a chosen TTS voice survives locale changes. */
 export function getVoiceLanguageGroup(code: string): string {
   return code.toLowerCase().split(/[-_]/)[0];
@@ -433,10 +438,10 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
             if (finished) return;
             const locales: string[] = Array.isArray(support?.locales) ? support.locales : [];
             if (locales.length > 0 && !locales.includes(recognitionLanguage)) {
-              const languageBase = recognitionLanguage.split('-')[0].toLowerCase();
+              const languageBase = recognitionLanguage.split(/[-_]/)[0].toLowerCase();
               const compatibleLocale =
                 locales.find((locale) => locale.toLowerCase() === languageBase) ??
-                locales.find((locale) => locale.split('-')[0].toLowerCase() === languageBase);
+                locales.find((locale) => locale.split(/[-_]/)[0].toLowerCase() === languageBase);
               if (compatibleLocale) {
                 console.warn('[BadboyVoice] Selected locale unavailable; using supported variant', {
                   requested: recognitionLanguage,

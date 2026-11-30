@@ -6,6 +6,7 @@ import {
   attemptGeminiChatFallback,
   fetchGeminiChat,
   getGeminiModel,
+  transcribeAudioWithGemini,
 } from "./api/geminiProvider.ts";
 
 
@@ -467,5 +468,38 @@ describe("Gemini Developer Agent provider adapter (Node coverage suite)", () => 
     assert.equal(getGeminiModel(undefined), "gemini-3.5-flash-lite");
     assert.equal(getGeminiModel("https://attacker.invalid"), "gemini-3.5-flash-lite");
     assert.equal(getGeminiModel("model with spaces"), "gemini-3.5-flash-lite");
+  });
+
+  it("transcribes m4a audio via Gemini with audio/mp4 MIME mapping and rejects empty results", async () => {
+    const okResult = await transcribeAudioWithGemini({
+      apiKey: "secret-key",
+      audioBase64: "YXVkaW8=",
+      format: "m4a",
+      instruction: "Transcribe Bengali verbatim.",
+      fetcher: async (input, init) => {
+        assert.match(String(input), /:generateContent$/);
+        assert.equal(new Headers(init?.headers).get("x-goog-api-key"), "secret-key");
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body.contents[0].parts[0].inlineData.mimeType, "audio/mp4");
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: "  আজ আবহাওয়া ভালো  " }] } }] }),
+          { status: 200 },
+        );
+      },
+    });
+    assert.deepEqual(okResult, {
+      ok: true,
+      text: "আজ আবহাওয়া ভালো",
+      model: "gemini-3.5-flash-lite",
+    });
+
+    const emptyResult = await transcribeAudioWithGemini({
+      apiKey: "secret-key",
+      audioBase64: "YXVkaW8=",
+      format: "m4a",
+      instruction: "Transcribe",
+      fetcher: async () => new Response(JSON.stringify({ candidates: [] }), { status: 200 }),
+    });
+    assert.equal(emptyResult.ok, false);
   });
 });

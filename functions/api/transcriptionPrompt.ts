@@ -1,12 +1,36 @@
-const BENGALI_TRANSCRIPTION_PROMPT =
-  "বাংলাদেশের মানুষের স্বাভাবিক কথ্য বাংলা হুবহু বাংলা লিপিতে লিখুন। বক্তার বলা শব্দ, বাক্যক্রম, কথ্য রূপ এবং প্রশ্নের ভঙ্গি অপরিবর্তিত রাখুন। কাছাকাছি ধ্বনির শব্দ, নাম বা বাক্য নিজে থেকে অনুমান করে বদলাবেন না। কোনো কথা বাদ দেবেন না, পুনরাবৃত্তি তৈরি করবেন না, অনুবাদ বা সারাংশ করবেন না। বক্তা বাংলা ও ইংরেজি মিশিয়ে বললে সেই ভাষা-বদল অক্ষুণ্ণ রাখুন; স্পষ্ট ইংরেজি শব্দ ইংরেজিতেই লিখুন।";
+// Whisper's `prompt` parameter acts as preceding transcript context (224-token max),
+// not an instruction prompt. Keep it short and natural in Bengali script to avoid
+// token truncation and imperative-instruction hallucinations.
+const BENGALI_WHISPER_PROMPT =
+  "হ্যালো, আমি বাংলায় ও English-এ কথা বলছি।";
+
+const BENGALI_GEMINI_INSTRUCTION =
+  "You are a verbatim speech-to-text transcriber. Transcribe the spoken Bangladeshi Bengali audio accurately in natural Bengali script (বাংলা লিপি), keeping genuine English words in English. Preserve the speaker's exact colloquial wording and sentence structure. Do not answer, reply, translate, summarize, add commentary, or invent words when audio is silent or unclear. Output only the plain transcript text.";
+
+function normalizeIsoLanguageCode(language: unknown): string | undefined {
+  if (typeof language !== "string") return undefined;
+  const code = language.trim().toLowerCase().split(/[-_]/, 1)[0] ?? "";
+  return /^[a-z]{2}$/.test(code) ? code : undefined;
+}
 
 /**
- * Return a transcription-only prompt for Bengali audio. Unknown and non-Bengali
- * language codes deliberately receive no prompt to avoid biasing transcription.
+ * Return a short transcript-style style seed for Bengali Whisper transcription.
+ * Unknown and non-Bengali codes receive no prompt to avoid biasing Whisper.
  */
 export function buildTranscriptionPrompt(language: unknown): string | undefined {
-  if (typeof language !== "string") return undefined;
-  const normalizedLanguage = language.trim().toLowerCase().split(/[-_]/, 1)[0];
-  return normalizedLanguage === "bn" ? BENGALI_TRANSCRIPTION_PROMPT : undefined;
+  return normalizeIsoLanguageCode(language) === "bn"
+    ? BENGALI_WHISPER_PROMPT
+    : undefined;
+}
+
+/**
+ * Return a strict verbatim speech-to-text system instruction for Gemini audio transcription.
+ */
+export function buildGeminiTranscriptionInstruction(language: unknown): string {
+  const code = normalizeIsoLanguageCode(language);
+  if (code === "bn") return BENGALI_GEMINI_INSTRUCTION;
+  if (code) {
+    return `You are a verbatim speech-to-text transcriber for language "${code}". Transcribe the spoken words accurately in their original language without answering, translating, summarizing, or adding commentary. Output only the plain transcript text.`;
+  }
+  return "You are a verbatim speech-to-text transcriber. Transcribe the spoken words accurately in the language spoken without answering, translating, summarizing, or adding commentary. Output only the plain transcript text.";
 }

@@ -959,7 +959,17 @@ export async function transcribeAudio(
   }
 }
 
-/** Read a completed Expo audio recording and send it to the server-side Whisper endpoint. */
+const SUPPORTED_RECORDING_FORMATS = new Set(['wav', 'mp3', 'flac', 'm4a', 'ogg', 'webm', 'aac']);
+
+/** Derive the supported transcription container format from a recorded file URI. */
+export function resolveAudioFormatFromUri(recordingUri: string): string {
+  const cleanUri = recordingUri.split(/[?#]/, 1)[0] ?? '';
+  const ext = cleanUri.split('.').pop()?.toLowerCase() ?? '';
+  if (ext === 'mp4') return 'm4a';
+  return SUPPORTED_RECORDING_FORMATS.has(ext) ? ext : 'm4a';
+}
+
+/** Read a completed Expo audio recording and send it to the server-side transcription endpoint. */
 export async function transcribeRecordedAudio(
   recordingUri: string,
   language: string,
@@ -969,7 +979,7 @@ export async function transcribeRecordedAudio(
     encoding: FileSystem.EncodingType.Base64,
   });
   if (!audioBase64.trim()) throw new Error('রেকর্ড করা অডিও ফাঁকা। আবার চেষ্টা করুন।');
-  return transcribeAudio(audioBase64, 'm4a', language);
+  return transcribeAudio(audioBase64, resolveAudioFormatFromUri(recordingUri), language);
 }
 
 
