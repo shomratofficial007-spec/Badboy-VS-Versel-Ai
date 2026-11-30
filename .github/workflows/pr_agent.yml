@@ -7,37 +7,49 @@ on:
     types: [created]
 
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
   issues: write
 
 concurrency:
-  group: pr-agent-${{ github.event.pull_request.number || github.event.issue.number || github.ref }}
+  group: pr-agent-\${{ github.event.pull_request.number || github.event.issue.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
   pr_agent_job:
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      (
+        (
+          github.event_name == 'pull_request' &&
+          !github.event.pull_request.draft &&
+          github.event.pull_request.user.login != 'dependabot[bot]' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        ) ||
+        (
+          github.event_name == 'issue_comment' &&
+          github.event.issue.pull_request &&
+          github.event.comment.user.login == github.repository_owner &&
+          (
+            github.event.comment.body == '/review' ||
+            startsWith(github.event.comment.body, '/review ')
+          )
+        )
+      )
     runs-on: ubuntu-latest
-    env:
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    timeout-minutes: 15
     name: Run PR Agent
     steps:
-      - id: pr-agent
-        if: env.GEMINI_API_KEY != '' && (github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]')
-        # PR review is advisory; Gemini quota/provider outages must not block required CI.
-        continue-on-error: true
-        uses: Codium-ai/pr-agent@main
+      - name: Run pinned PR-Agent image
+        uses: docker://pragent/pr-agent@sha256:548e894a88071180832b2f4233f734d0acd0db1a879e2fcbaa70bac8b8372ebe
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Use the Google AI Studio LiteLLM provider explicitly.
-          # gemini-2.5-flash is unavailable to new API users.
+          GITHUB_TOKEN: \${{ github.token }}
+          GOOGLE_AI_STUDIO.GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
           config.model: "gemini/gemini-3.8-flash"
-          config.fallback_models: '["gemini/gemini-3.5-flash-lite"]'
-          # Fall back quickly when the primary Gemini model is quota-limited.
+          config.fallback_models: '[]'
           config.num_retries: "1"
           github_action_config.auto_review: "true"
           github_action_config.auto_describe: "false"
-          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "review_requested", "synchronize", "edited"]'
-          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ env.GEMINI_API_KEY }}
+          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "synchronize", "edited"]'
           config.git_provider: "github"
           config.allow_bugs: "true"
