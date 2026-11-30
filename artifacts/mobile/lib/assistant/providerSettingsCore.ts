@@ -54,7 +54,7 @@ export function getTarmacConnectionStatusMessage(
 
 export function getTarmacConnectionFailureMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error ?? '');
-  if (/401|403|unauthori[sz]ed|invalid.{0,20}key|api key/i.test(message)) {
+  if (/401|403|unauthori[sz]ed|invalid.{0,20}key/i.test(message)) {
     return 'Tarmac service সাড়া দিয়েছে, কিন্তু API Key গ্রহণ করেনি। Provider Manager-এ সংরক্ষিত Key ও Tarmac server configuration যাচাই করুন।';
   }
   if (/abort|timeout|network|fetch failed|connection refused|econnrefused|unreachable|cleartext/i.test(message)) {
