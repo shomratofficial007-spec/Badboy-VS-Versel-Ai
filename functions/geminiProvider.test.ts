@@ -502,4 +502,22 @@ describe("Gemini Developer Agent provider adapter (Node coverage suite)", () => 
     });
     assert.equal(emptyResult.ok, false);
   });
+
+  it("rejects empty Gemini API key without calling the upstream", async () => {
+    let called = false;
+    const result = await transcribeAudioWithGemini({
+      apiKey: "   ",
+      audioBase64: "YXVkaW8=",
+      format: "m4a",
+      instruction: "Transcribe",
+      fetcher: async () => {
+        called = true;
+        return new Response("unreachable", { status: 200 });
+      },
+    });
+    assert.equal(called, false);
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 400);
+    assert.equal(result.model, "gemini-3.5-flash-lite");
+  });
 });

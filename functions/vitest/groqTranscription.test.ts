@@ -2,6 +2,7 @@ import assert from "node:assert";
 import { afterEach, test } from "vitest";
 import { handleApiRequest } from "../api/[[path]].ts";
 import { buildTranscriptionPrompt } from "../api/transcriptionPrompt.ts";
+import { transcribeAudioWithGroq } from "../api/groqProvider.ts";
 
 // Groq Whisper is the primary transcription fallback in this repo's CI LCOV
 // pipeline, but the worker coverage for its request body (tryGroqTranscription)
@@ -237,6 +238,20 @@ test("transcribe - Groq 500 without an OpenRouter key returns TRANSCRIPTION_UPST
   assert.strictEqual(json.code, "TRANSCRIPTION_UPSTREAM_FAILED");
 });
 
+test("transcribe - Groq returns empty text body and falls through to 502 without OpenRouter", async () => {
+  globalThis.fetch = (async (url: string) => {
+    if (url === GROQ_TRANSCRIBE_URL) {
+      return providerJson({ text: "" }, 200);
+    }
+    throw new Error(`Unexpected URL called: ${url}`);
+  }) as typeof globalThis.fetch;
+
+  const response = await postTranscribe({ GROQ_API_KEY: "test-groq-key" }, transcribePayload());
+  assert.strictEqual(response.status, 502);
+  const json = (await response.json()) as Record<string, unknown>;
+  assert.strictEqual(json.code, "TRANSCRIPTION_UPSTREAM_FAILED");
+});
+
 test("transcribe - Gemini without a language receives the language-agnostic instruction and a 400 falls through to 502", async () => {
   const seen: { instruction?: string } = {};
 
@@ -261,4 +276,21 @@ test("transcribe - Gemini without a language receives the language-agnostic inst
     "Gemini instruction must be the language-agnostic variant when no language is requested",
   );
   assert.ok(!seen.instruction?.includes('language "en"'));
+});
+
+test("transcribeAudioWithGroq rejects an empty API key without calling fetch", async () => {
+  let called = false;
+  const result = await transcribeAudioWithGroq({
+    apiKey: "   ",
+    audioBase64: AUDIO_BASE64,
+    format: "mp3",
+    fetcher: async () => {
+      called = true;
+      return new Response("unreachable", { status: 200 });
+    },
+  });
+  assert.equal(called, false);
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 400);
+  assert.equal(result.model, "whisper-large-v3");
 });
