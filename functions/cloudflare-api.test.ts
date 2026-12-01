@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { handleApiRequest as rawHandleApiRequest } from "../../../../functions/api/[[path]].ts";
+import { handleApiRequest as rawHandleApiRequest } from "./api/[[path]].ts";
 
 
 const TEST_OWNER_TOKEN = "a".repeat(43);

@@ -964,7 +964,7 @@ const SUPPORTED_RECORDING_FORMATS = new Set(['wav', 'mp3', 'flac', 'm4a', 'ogg',
 /** Derive the supported transcription container format from a recorded file URI. */
 export function resolveAudioFormatFromUri(recordingUri: string): string {
   const cleanUri = recordingUri.split(/[?#]/, 1)[0] ?? '';
-  const ext = cleanUri.split('.').pop()?.toLowerCase() ?? '';
+  const ext = cleanUri.slice(cleanUri.lastIndexOf('.') + 1).toLowerCase();
   if (ext === 'mp4') return 'm4a';
   return SUPPORTED_RECORDING_FORMATS.has(ext) ? ext : 'm4a';
 }
