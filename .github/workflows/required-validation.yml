@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@v7
+      - name: Test APK alternative decision logic
+        run: bash .github/scripts/apk-workflow-decision.test.sh
       - name: Verify every upstream workflow on the exact PR head SHA
         run: bash .github/scripts/wait-for-workflows.sh
         env:
