@@ -296,3 +296,31 @@ test("transcribeAudioWithGroq rejects an empty API key without calling fetch", a
     assert.equal(result.model, "whisper-large-v3");
   }
 });
+
+test("transcribe - Bengali language prefers Gemini first when GEMINI_API_KEY is set", async () => {
+  let geminiCalled = false;
+  let groqCalled = false;
+
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (url.startsWith(GEMINI_TRANSCRIBE_URL_PREFIX)) {
+      geminiCalled = true;
+      return providerJson({ candidates: [{ content: { parts: [{ text: "Gemini বাংলা ট্রান্সক্রিপশন" }] } }] }, 200);
+    }
+    if (url === GROQ_TRANSCRIBE_URL) {
+      groqCalled = true;
+      throw new Error("Groq must not be called when Gemini is preferred for Bengali");
+    }
+    throw new Error(`Unexpected URL called: ${url}`);
+  }) as typeof globalThis.fetch;
+
+  const response = await postTranscribe(
+    { GEMINI_API_KEY: "test-gemini-key" },
+    transcribePayload({ language: "bn-BD" }),
+  );
+  assert.strictEqual(response.status, 200);
+  const json = (await response.json()) as Record<string, unknown>;
+  assert.strictEqual(json.text, "Gemini বাংলা ট্রান্সক্রিপশন");
+  assert.strictEqual(json.provider, "gemini");
+  assert.ok(geminiCalled, "Gemini must be called first for Bengali language");
+  assert.ok(!groqCalled, "Groq must not be called when Gemini handles Bengali");
+});
