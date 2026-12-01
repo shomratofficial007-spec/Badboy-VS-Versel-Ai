@@ -520,4 +520,22 @@ describe("Gemini Developer Agent provider adapter (Node coverage suite)", () => 
     assert.equal(result.status, 400);
     assert.equal(result.model, "gemini-3.5-flash-lite");
   });
+
+  it("rejects unsupported audio format without calling the upstream", async () => {
+    let called = false;
+    const result = await transcribeAudioWithGemini({
+      apiKey: "secret-key",
+      audioBase64: "YXVkaW8=",
+      format: "xyz-unknown-format",
+      instruction: "Transcribe",
+      fetcher: async () => {
+        called = true;
+        return new Response("unreachable", { status: 200 });
+      },
+    });
+    assert.equal(called, false);
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 400);
+    assert.equal(result.model, "gemini-3.5-flash-lite");
+  });
 });
