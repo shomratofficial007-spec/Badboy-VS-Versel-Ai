@@ -5,6 +5,7 @@ import { authenticatePersonalOwner } from "./personalAuth.ts";
 import { handleDeveloperDataRequest } from "./developerData.ts";
 import { createAgentStorage, type D1Database } from "./agentStorage.ts";
 import { attemptGeminiChatFallback, fetchGeminiChat, getGeminiModel, transcribeAudioWithGemini } from "./geminiProvider.ts";
+import { transcribeAudioWithGroq } from "./groqProvider.ts";
 import { handleAgenticAssistantRequest } from "./agenticAssistant.ts";
 import { handleAgentMemorySearchRequest } from "./agentMemory.ts";
 import { handleIntegrationRequest, type IntegrationEnv } from "./integrationHub.ts";
@@ -459,16 +460,6 @@ function extractDeltas(event: string): { texts: string[]; done: boolean } {
 }
 
 
-function base64ToUint8Array(base64: string): Uint8Array {
-  const binaryString = atob(base64);
-  const bytes = new Uint8Array(binaryString.length);
-  for (let i = 0; i < binaryString.length; i += 1) {
-    bytes[i] = binaryString.charCodeAt(i);
-  }
-  return bytes;
-}
-
-
 async function tryGroqTranscription(options: {
   groqApiKey: string;
   audioBase64: string;
@@ -478,49 +469,24 @@ async function tryGroqTranscription(options: {
   request: Request;
 }): Promise<{ text: string; provider: "groq"; model: string } | null> {
   if (!options.groqApiKey || options.request.signal.aborted) return null;
+  const upstreamAbort = createUpstreamAbortSignal(options.request);
   try {
-    const mimeTypes: Record<string, string> = {
-      wav: "audio/wav",
-      mp3: "audio/mpeg",
-      flac: "audio/flac",
-      m4a: "audio/m4a",
-      ogg: "audio/ogg",
-      webm: "audio/webm",
-      aac: "audio/aac",
-    };
-    const mimeType = mimeTypes[options.format] || "application/octet-stream";
-    const audioBytes = base64ToUint8Array(options.audioBase64);
-    const audioBlob = new Blob([audioBytes.buffer as ArrayBuffer], { type: mimeType });
-
-    const formData = new FormData();
-    formData.append("file", audioBlob, `audio.${options.format}`);
-    formData.append("model", "whisper-large-v3");
-    formData.append("response_format", "json");
-    formData.append("temperature", "0");
-    if (options.lang) formData.append("language", options.lang);
-    if (options.transcriptionPrompt) formData.append("prompt", options.transcriptionPrompt);
-
-    const upstreamAbort = createUpstreamAbortSignal(options.request);
-    try {
-      const groqResponse = await fetch(`${GROQ_BASE_URL}/audio/transcriptions`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${options.groqApiKey}` },
-        body: formData,
-        signal: upstreamAbort.signal,
-      });
-      if (groqResponse.ok) {
-        const result = (await groqResponse.json()) as { text?: unknown };
-        if (typeof result.text === "string" && result.text.trim()) {
-          return { text: result.text.trim(), provider: "groq", model: "whisper-large-v3" };
-        }
-      } else {
-        console.warn(`[CF Function Warn] Groq whisper transcription returned HTTP ${groqResponse.status}. Attempting fallback.`);
-      }
-    } finally {
-      upstreamAbort.cleanup();
+    const result = await transcribeAudioWithGroq({
+      apiKey: options.groqApiKey,
+      audioBase64: options.audioBase64,
+      format: options.format,
+      lang: options.lang,
+      transcriptionPrompt: options.transcriptionPrompt,
+      signal: upstreamAbort.signal,
+    });
+    if (result.ok) {
+      return { text: result.text, provider: "groq", model: result.model };
     }
+    console.warn(`[CF Function Warn] Groq whisper transcription returned HTTP ${result.status}. Attempting fallback.`);
   } catch (groqErr) {
     console.warn("[CF Function Warn] Groq whisper transcription failed:", groqErr instanceof Error ? groqErr.message : String(groqErr));
+  } finally {
+    upstreamAbort.cleanup();
   }
   return null;
 }

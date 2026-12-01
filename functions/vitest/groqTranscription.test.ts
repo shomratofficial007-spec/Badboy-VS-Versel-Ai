@@ -53,10 +53,10 @@ function providerJson(body: unknown, status = 200): Response {
 test("transcribe - Groq Whisper Large-V3 transcribes Bengali audio with the Bengali seed prompt", async () => {
   const seen: {
     auth?: string;
-    language?: string | null;
-    prompt?: string | null;
-    model?: string | null;
-    temperature?: string | null;
+    language?: FormDataEntryValue | null;
+    prompt?: FormDataEntryValue | null;
+    model?: FormDataEntryValue | null;
+    temperature?: FormDataEntryValue | null;
     filename?: string;
     signal?: unknown;
   } = {};
@@ -93,7 +93,11 @@ test("transcribe - Groq Whisper Large-V3 transcribes Bengali audio with the Beng
 });
 
 test("transcribe - Groq Whisper normalizes English locale tags and omits the Bengali prompt", async () => {
-  const seen: { language?: string | null; prompt?: string | null; filename?: string } = {};
+  const seen: {
+    language?: FormDataEntryValue | null;
+    prompt?: FormDataEntryValue | null;
+    filename?: string;
+  } = {};
 
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (url === GROQ_TRANSCRIBE_URL) {
@@ -241,7 +245,8 @@ test("transcribe - Gemini without a language receives the language-agnostic inst
       const body = JSON.parse(String(init?.body)) as {
         systemInstruction?: { parts?: Array<{ text?: unknown }> };
       };
-      seen.instruction = body.systemInstruction?.parts?.[0]?.text;
+      const instruction = body.systemInstruction?.parts?.[0]?.text;
+      seen.instruction = typeof instruction === "string" ? instruction : undefined;
       return providerJson({}, 400);
     }
     throw new Error(`Unexpected URL called: ${url}`);

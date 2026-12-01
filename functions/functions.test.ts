@@ -3,6 +3,7 @@ import test from "node:test";
 import "./qa/transcriptionWer.test.ts";
 // Node ESM imports require .js extension when pointing to typescript files
 import worker, { handleApiRequest } from "./api/[[path]].ts";
+import { transcribeAudioWithGroq } from "./api/groqProvider.ts";
 import { handleDeveloperDataRequest } from "./api/developerData.ts";
 import {
   buildDeveloperAnalysisMessages,
@@ -579,6 +580,155 @@ test("onRequestPost - transcribe recovers via Groq when Gemini throws a network 
     assert.deepStrictEqual(callOrder, ["gemini", "groq"]);
     assert.strictEqual(json.provider, "groq");
     assert.strictEqual(json.text, "নেটওয়ার্ক রিকভারি");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("transcribeAudioWithGroq handles auth guard, multipart fields, mime fallback, HTTP errors, and empty text", async () => {
+  const missingKey = await transcribeAudioWithGroq({
+    apiKey: "   ",
+    audioBase64: Buffer.from("audio").toString("base64"),
+    format: "mp3",
+  });
+  assert.deepStrictEqual(missingKey, { ok: false, status: 400, model: "whisper-large-v3" });
+
+  const okResult = await transcribeAudioWithGroq({
+    apiKey: "groq-secret",
+    audioBase64: Buffer.from("test-audio").toString("base64"),
+    format: "mp3",
+    lang: "bn",
+    transcriptionPrompt: "হ্যালো, আমি বাংলায় ও English-এ কথা বলছি।",
+    fetcher: async (url, init) => {
+      assert.strictEqual(String(url), "https://api.groq.com/openai/v1/audio/transcriptions");
+      assert.strictEqual(new Headers(init?.headers).get("Authorization"), "Bearer groq-secret");
+      const formData = init?.body as FormData;
+      const file = formData.get("file") as File;
+      assert.strictEqual(file.name, "audio.mp3");
+      assert.strictEqual(file.type, "audio/mpeg");
+      assert.strictEqual(formData.get("model"), "whisper-large-v3");
+      assert.strictEqual(formData.get("response_format"), "json");
+      assert.strictEqual(formData.get("temperature"), "0");
+      assert.strictEqual(formData.get("language"), "bn");
+      assert.strictEqual(formData.get("prompt"), "হ্যালো, আমি বাংলায় ও English-এ কথা বলছি।");
+      return new Response(JSON.stringify({ text: "  ধন্যবাদ  " }), { status: 200 });
+    },
+  });
+  assert.deepStrictEqual(okResult, { ok: true, text: "ধন্যবাদ", model: "whisper-large-v3" });
+
+  const fallbackMimeResult = await transcribeAudioWithGroq({
+    apiKey: "groq-secret",
+    audioBase64: Buffer.from("test-audio").toString("base64"),
+    format: "opus",
+    fetcher: async (_url, init) => {
+      const formData = init?.body as FormData;
+      const file = formData.get("file") as File;
+      assert.strictEqual(file.type, "application/octet-stream");
+      assert.strictEqual(formData.get("language"), null);
+      assert.strictEqual(formData.get("prompt"), null);
+      return new Response(JSON.stringify({ text: "Fallback mime ok" }), { status: 200 });
+    },
+  });
+  assert.deepStrictEqual(fallbackMimeResult, { ok: true, text: "Fallback mime ok", model: "whisper-large-v3" });
+
+  const rateLimited = await transcribeAudioWithGroq({
+    apiKey: "groq-secret",
+    audioBase64: Buffer.from("test-audio").toString("base64"),
+    format: "wav",
+    fetcher: async () => new Response(JSON.stringify({ error: "rate limit" }), { status: 429 }),
+  });
+  assert.deepStrictEqual(rateLimited, { ok: false, status: 429, model: "whisper-large-v3" });
+
+  const emptyText = await transcribeAudioWithGroq({
+    apiKey: "groq-secret",
+    audioBase64: Buffer.from("test-audio").toString("base64"),
+    format: "wav",
+    fetcher: async () => new Response(JSON.stringify({ text: "   " }), { status: 200 }),
+  });
+  assert.deepStrictEqual(emptyText, { ok: false, status: 502, model: "whisper-large-v3" });
+});
+
+test("onRequestPost - transcribe catches Groq network failure, runs language-agnostic Gemini instruction, and respects abort", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    const parsed = new URL(String(url));
+    if (parsed.hostname === "api.groq.com") {
+      throw new Error("groq socket timeout");
+    }
+    if (parsed.hostname === "openrouter.ai") {
+      return new Response(JSON.stringify({ text: "OpenRouter recovery" }), { status: 200 });
+    }
+    throw new Error(`Unexpected URL called: ${url}`);
+  }) as typeof globalThis.fetch;
+
+  try {
+    const recovered = await onRequestPost({
+      request: new Request("https://example.com/api/assistant/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audioBase64: Buffer.from("test-audio-bytes").toString("base64"),
+          format: "mp3",
+          language: "en",
+        }),
+      }),
+      env: { GROQ_API_KEY: "test-groq-key", OPENROUTER_API_KEY: "test-openrouter-key" },
+    } as any);
+    assert.strictEqual(recovered.status, 200);
+    assert.strictEqual(((await recovered.json()) as any).provider, "openrouter");
+
+    let geminiInstruction = "";
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      const parsed = new URL(String(url));
+      if (parsed.hostname === "generativelanguage.googleapis.com") {
+        const body = JSON.parse(String(init?.body || "{}"));
+        geminiInstruction = String(body.systemInstruction?.parts?.[0]?.text ?? "");
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: "Auto-detected transcript" }] } }] }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`Unexpected URL called: ${url}`);
+    }) as typeof globalThis.fetch;
+
+    const noLanguageResponse = await onRequestPost({
+      request: new Request("https://example.com/api/assistant/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audioBase64: Buffer.from("test-audio-bytes").toString("base64"),
+          format: "mp3",
+        }),
+      }),
+      env: { GEMINI_API_KEY: "test-gemini-key" },
+    } as any);
+    assert.strictEqual(noLanguageResponse.status, 200);
+    assert.match(geminiInstruction, /in the language spoken/);
+
+    const controller = new AbortController();
+    globalThis.fetch = (async (url: string) => {
+      const parsed = new URL(String(url));
+      if (parsed.hostname === "api.groq.com") {
+        controller.abort("client cancelled");
+        return new Response(JSON.stringify({ error: "rate limited" }), { status: 429 });
+      }
+      throw new Error(`Unexpected URL after abort: ${url}`);
+    }) as typeof globalThis.fetch;
+
+    const abortedResponse = await onRequestPost({
+      request: new Request("https://example.com/api/assistant/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audioBase64: Buffer.from("test-audio-bytes").toString("base64"),
+          format: "mp3",
+          language: "en",
+        }),
+        signal: controller.signal,
+      }),
+      env: { GROQ_API_KEY: "test-groq-key", OPENROUTER_API_KEY: "test-openrouter-key" },
+    } as any);
+    assert.strictEqual(abortedResponse.status, 499);
   } finally {
     globalThis.fetch = originalFetch;
   }
