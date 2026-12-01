@@ -50,8 +50,17 @@ jobs:
             --max-issues 1000
 
       - name: Upload Detekt findings to code scanning
-        if: always() && hashFiles('build/reports/detekt.sarif') != ''
+        if: always() && github.event.repository.private != true && hashFiles('build/reports/detekt.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: build/reports/detekt.sarif
           category: detekt
+
+      - name: Preserve SARIF report for private repositories
+        if: always() && github.event.repository.private == true && hashFiles('build/reports/detekt.sarif') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: detekt-sarif
+          path: build/reports/detekt.sarif
+          if-no-files-found: error
+          retention-days: 14
