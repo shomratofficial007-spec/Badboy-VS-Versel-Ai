@@ -517,8 +517,10 @@ describe("Gemini Developer Agent provider adapter (Node coverage suite)", () => 
     });
     assert.equal(called, false);
     assert.equal(result.ok, false);
-    assert.equal(result.status, 400);
-    assert.equal(result.model, "gemini-3.5-flash-lite");
+    if (!result.ok) {
+      assert.equal(result.status, 400);
+      assert.equal(result.model, "gemini-3.5-flash-lite");
+    }
   });
 
   it("rejects unsupported audio format without calling the upstream", async () => {
@@ -535,7 +537,9 @@ describe("Gemini Developer Agent provider adapter (Node coverage suite)", () => 
     });
     assert.equal(called, false);
     assert.equal(result.ok, false);
-    assert.equal(result.status, 400);
-    assert.equal(result.model, "gemini-3.5-flash-lite");
+    if (!result.ok) {
+      assert.equal(result.status, 400);
+      assert.equal(result.model, "gemini-3.5-flash-lite");
+    }
   });
 });

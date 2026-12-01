@@ -291,6 +291,8 @@ test("transcribeAudioWithGroq rejects an empty API key without calling fetch", a
   });
   assert.equal(called, false);
   assert.equal(result.ok, false);
-  assert.equal(result.status, 400);
-  assert.equal(result.model, "whisper-large-v3");
+  if (!result.ok) {
+    assert.equal(result.status, 400);
+    assert.equal(result.model, "whisper-large-v3");
+  }
 });
