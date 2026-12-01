@@ -5,6 +5,7 @@ import {
   shouldStopSpeechWhenAppLeavesForeground,
   getVoiceErrorMessage,
   getNextVoiceLanguage,
+  toggleQuickVoiceLanguage,
   getVoiceLanguageGroup,
   rememberVoiceForLanguage,
   selectVoiceForLanguage,
@@ -97,6 +98,10 @@ test('voice language catalogue includes Bengali and English plus international l
   assert.equal(getVoiceLanguageLabel('bn-BD'), 'বাংলা (বাংলাদেশ)');
   assert.equal(getNextVoiceLanguage('bn-BD'), 'bn-IN');
   assert.equal(getNextVoiceLanguage('unknown-locale'), 'bn-BD');
+  assert.equal(toggleQuickVoiceLanguage('bn-BD'), 'en-US');
+  assert.equal(toggleQuickVoiceLanguage('bn-IN'), 'en-US');
+  assert.equal(toggleQuickVoiceLanguage('en-US'), 'bn-BD');
+  assert.equal(toggleQuickVoiceLanguage('es-ES'), 'bn-BD');
 });
 
 test('TTS is stopped whenever the mobile app leaves the foreground', () => {

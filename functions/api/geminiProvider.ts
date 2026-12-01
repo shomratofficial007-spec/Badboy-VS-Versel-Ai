@@ -222,3 +222,82 @@ export async function attemptGeminiChatFallback(
     return { kind: "network_error", error, model };
   }
 }
+
+const GEMINI_AUDIO_MIME_TYPES: Record<string, string> = {
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  flac: "audio/flac",
+  m4a: "audio/mp4",
+  ogg: "audio/ogg",
+  webm: "audio/webm",
+  aac: "audio/aac",
+};
+
+export type GeminiAudioTranscriptionResult =
+  | { ok: true; text: string; model: string }
+  | { ok: false; status: number; model: string };
+
+/**
+ * Transcribe base64-encoded audio using Gemini multimodal audio understanding.
+ * Useful especially for colloquial Bangladeshi Bengali where Whisper struggles.
+ */
+export async function transcribeAudioWithGemini(options: {
+  apiKey: string;
+  audioBase64: string;
+  format: string;
+  instruction: string;
+  model?: string;
+  signal?: AbortSignal;
+  fetcher?: typeof fetch;
+}): Promise<GeminiAudioTranscriptionResult> {
+  const selectedModel = getGeminiModel(options.model);
+  const mimeType = GEMINI_AUDIO_MIME_TYPES[options.format.toLowerCase()];
+  if (!mimeType || !options.apiKey.trim()) {
+    return { ok: false, status: 400, model: selectedModel };
+  }
+
+  const fetcher = options.fetcher ?? fetch;
+  const response = await fetcher(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(selectedModel)}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": options.apiKey.trim(),
+      },
+      signal: options.signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: options.instruction }] },
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { inlineData: { mimeType, data: options.audioBase64 } },
+              { text: "Transcribe the spoken words verbatim." },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens: 2048,
+        },
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    return { ok: false, status: response.status, model: selectedModel };
+  }
+
+  const payload = (await response.json()) as GeminiStreamChunk;
+  const text = (payload.candidates ?? [])
+    .flatMap((candidate) => candidate.content?.parts ?? [])
+    .map((part) => (typeof part.text === "string" ? part.text : ""))
+    .join("")
+    .trim();
+
+  if (!text) {
+    return { ok: false, status: 502, model: selectedModel };
+  }
+  return { ok: true, text, model: selectedModel };
+}

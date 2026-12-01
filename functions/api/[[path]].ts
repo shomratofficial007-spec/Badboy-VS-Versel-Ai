@@ -4,12 +4,13 @@ import { buildDeveloperAnalysisMessages, resolveDeveloperAnalysisEngine, validat
 import { authenticatePersonalOwner } from "./personalAuth.ts";
 import { handleDeveloperDataRequest } from "./developerData.ts";
 import { createAgentStorage, type D1Database } from "./agentStorage.ts";
-import { attemptGeminiChatFallback, fetchGeminiChat, getGeminiModel } from "./geminiProvider.ts";
+import { attemptGeminiChatFallback, fetchGeminiChat, getGeminiModel, transcribeAudioWithGemini } from "./geminiProvider.ts";
+import { transcribeAudioWithGroq } from "./groqProvider.ts";
 import { handleAgenticAssistantRequest } from "./agenticAssistant.ts";
 import { handleAgentMemorySearchRequest } from "./agentMemory.ts";
 import { handleIntegrationRequest, type IntegrationEnv } from "./integrationHub.ts";
 import { handleAttachmentRequest } from "./attachments.ts";
-import { buildTranscriptionPrompt } from "./transcriptionPrompt.ts";
+import { buildGeminiTranscriptionInstruction, buildTranscriptionPrompt } from "./transcriptionPrompt.ts";
 import { OPENROUTER_FREE_MODELS, OPENROUTER_FREE_ROUTER } from "./openrouterModels.ts";
 // Cloudflare Worker API: Native Developer Agent controls optional AI provider adapters.
 // Ordinary /api/assistant/chat remains on its existing OpenRouter route.
@@ -459,21 +460,74 @@ function extractDeltas(event: string): { texts: string[]; done: boolean } {
 }
 
 
-function base64ToUint8Array(base64: string): Uint8Array {
-  const binaryString = atob(base64);
-  const bytes = new Uint8Array(binaryString.length);
-  for (let i = 0; i < binaryString.length; i += 1) {
-    bytes[i] = binaryString.charCodeAt(i);
+async function tryGroqTranscription(options: {
+  groqApiKey: string;
+  audioBase64: string;
+  format: string;
+  lang?: string;
+  transcriptionPrompt?: string;
+  request: Request;
+}): Promise<{ text: string; provider: "groq"; model: string } | null> {
+  if (!options.groqApiKey || options.request.signal.aborted) return null;
+  const upstreamAbort = createUpstreamAbortSignal(options.request);
+  try {
+    const result = await transcribeAudioWithGroq({
+      apiKey: options.groqApiKey,
+      audioBase64: options.audioBase64,
+      format: options.format,
+      lang: options.lang,
+      transcriptionPrompt: options.transcriptionPrompt,
+      signal: upstreamAbort.signal,
+    });
+    if (result.ok) {
+      return { text: result.text, provider: "groq", model: result.model };
+    }
+    console.warn(`[CF Function Warn] Groq whisper transcription returned HTTP ${result.status}. Attempting fallback.`);
+  } catch (groqErr) {
+    console.warn("[CF Function Warn] Groq whisper transcription failed:", groqErr instanceof Error ? groqErr.message : String(groqErr));
+  } finally {
+    upstreamAbort.cleanup();
   }
-  return bytes;
+  return null;
 }
 
+async function tryGeminiTranscription(options: {
+  geminiApiKey: string;
+  geminiModel?: string;
+  audioBase64: string;
+  format: string;
+  lang?: string;
+  request: Request;
+}): Promise<{ text: string; provider: "gemini"; model: string } | null> {
+  if (!options.geminiApiKey || options.request.signal.aborted) return null;
+  const upstreamAbort = createUpstreamAbortSignal(options.request);
+  try {
+    const result = await transcribeAudioWithGemini({
+      apiKey: options.geminiApiKey,
+      audioBase64: options.audioBase64,
+      format: options.format,
+      model: options.geminiModel,
+      instruction: buildGeminiTranscriptionInstruction(options.lang),
+      signal: upstreamAbort.signal,
+    });
+    if (result.ok) {
+      return { text: result.text, provider: "gemini", model: result.model };
+    }
+    console.warn(`[CF Function Warn] Gemini audio transcription returned HTTP ${result.status}. Attempting fallback.`);
+  } catch (geminiErr) {
+    console.warn("[CF Function Warn] Gemini audio transcription failed:", geminiErr instanceof Error ? geminiErr.message : String(geminiErr));
+  } finally {
+    upstreamAbort.cleanup();
+  }
+  return null;
+}
 
 async function handleTranscriptionRequest(request: Request, env: Env): Promise<Response> {
   const groqApiKey = env.GROQ_API_KEY?.trim() || "";
+  const geminiApiKey = env.GEMINI_API_KEY?.trim() || "";
   const openrouterApiKey = env.OPENROUTER_API_KEY?.trim() || "";
 
-  if (!groqApiKey && !openrouterApiKey) {
+  if (!groqApiKey && !geminiApiKey && !openrouterApiKey) {
     return jsonResponse({
       code: "AI_NOT_CONFIGURED",
       error: "Speech transcription service is not configured on the server.",
@@ -517,64 +571,42 @@ async function handleTranscriptionRequest(request: Request, env: Env): Promise<R
   // Keep the language-specific transcription guidance isolated and directly testable.
   const transcriptionPrompt = buildTranscriptionPrompt(lang);
 
-  // 1. Primary: Groq Cloud Whisper Large-V3 (ultra fast, free-tier supported)
-  if (groqApiKey) {
-    try {
-      const mimeTypes: Record<string, string> = {
-        wav: "audio/wav",
-        mp3: "audio/mpeg",
-        flac: "audio/flac",
-        m4a: "audio/m4a",
-        ogg: "audio/ogg",
-        webm: "audio/webm",
-        aac: "audio/aac",
-      };
-      const mimeType = mimeTypes[format] || "application/octet-stream";
-      const audioBytes = base64ToUint8Array(audioBase64);
-      const audioBlob = new Blob([audioBytes.buffer as ArrayBuffer], { type: mimeType });
+  // Gemini multimodal audio transcribes colloquial Bangladeshi Bengali with much
+  // lower word-error rates than Whisper; prefer it for Bengali when configured,
+  // while keeping Groq Whisper primary for other languages or when Gemini is absent.
+  const preferGeminiFirst = lang === "bn" && Boolean(geminiApiKey);
+  if (preferGeminiFirst) {
+    const geminiResult = await tryGeminiTranscription({
+      geminiApiKey,
+      geminiModel: env.GEMINI_MODEL,
+      audioBase64,
+      format,
+      lang,
+      request,
+    });
+    if (geminiResult) return jsonResponse(geminiResult);
+  }
 
-      const formData = new FormData();
-      formData.append("file", audioBlob, `audio.${format}`);
-      formData.append("model", "whisper-large-v3");
-      formData.append("response_format", "json");
-      formData.append("temperature", "0");
-      if (lang) {
-        formData.append("language", lang);
-      }
-      if (transcriptionPrompt) {
-        formData.append("prompt", transcriptionPrompt);
-      }
+  const groqResult = await tryGroqTranscription({
+    groqApiKey,
+    audioBase64,
+    format,
+    lang,
+    transcriptionPrompt,
+    request,
+  });
+  if (groqResult) return jsonResponse(groqResult);
 
-      const upstreamAbort = createUpstreamAbortSignal(request);
-      let groqResponse: Response;
-      try {
-        groqResponse = await fetch(`${GROQ_BASE_URL}/audio/transcriptions`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${groqApiKey}`,
-          },
-          body: formData,
-          signal: upstreamAbort.signal,
-        });
-        if (groqResponse.ok) {
-          const result = (await groqResponse.json()) as { text?: unknown };
-          if (typeof result.text === "string" && result.text.trim()) {
-            return jsonResponse({
-              text: result.text.trim(),
-              provider: "groq",
-              model: "whisper-large-v3",
-            });
-          }
-        } else {
-          console.warn(`[CF Function Warn] Groq whisper transcription returned HTTP ${groqResponse.status}. Attempting fallback.`);
-        }
-      } finally {
-        upstreamAbort.cleanup();
-      }
-
-    } catch (groqErr) {
-      console.warn("[CF Function Warn] Groq whisper transcription failed:", groqErr instanceof Error ? groqErr.message : String(groqErr));
-    }
+  if (!preferGeminiFirst && geminiApiKey) {
+    const geminiResult = await tryGeminiTranscription({
+      geminiApiKey,
+      geminiModel: env.GEMINI_MODEL,
+      audioBase64,
+      format,
+      lang,
+      request,
+    });
+    if (geminiResult) return jsonResponse(geminiResult);
   }
 
   // Do not spend another provider request after the mobile client has cancelled.
@@ -585,11 +617,11 @@ async function handleTranscriptionRequest(request: Request, env: Env): Promise<R
     }, 499);
   }
 
-  // 2. Fallback: OpenRouter transcription (openai/whisper-1)
+  // Final fallback: OpenRouter transcription (openai/whisper-1)
   if (!openrouterApiKey) {
     return jsonResponse({
       code: "TRANSCRIPTION_UPSTREAM_FAILED",
-      error: "Groq speech transcription failed and OpenRouter fallback is not configured.",
+      error: "Speech transcription failed across configured providers.",
     }, 502);
   }
 
@@ -1315,7 +1347,7 @@ export async function handleApiRequest(request: Request, env: Env): Promise<Resp
       const geminiConfigured = Boolean(env.GEMINI_API_KEY?.trim());
       const groqConfigured = Boolean(env.GROQ_API_KEY?.trim());
       const chatConfigured = openrouterConfigured || geminiConfigured || groqConfigured;
-      const transcriptionConfigured = Boolean(groqConfigured || openrouterConfigured);
+      const transcriptionConfigured = Boolean(groqConfigured || geminiConfigured || openrouterConfigured);
       const anyCapabilityConfigured = chatConfigured || transcriptionConfigured;
       return jsonResponse(
         {

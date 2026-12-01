@@ -39,12 +39,12 @@ import { deleteAttachment, searchAgentMemory, streamAgenticReply, streamReply, t
 import {
   dictateOnce,
   getVoiceErrorMessage,
-  getNextVoiceLanguage,
   getVoiceLanguageLabel,
   isDictationAvailable,
   speak,
   stopSpeaking,
   shouldStopVoiceRecordingForSilence,
+  toggleQuickVoiceLanguage,
   updateVoiceRecordingLifecycle,
   VOICE_SILENCE_THRESHOLD_DBFS,
 } from '@/lib/assistant/voice';
@@ -108,6 +108,7 @@ export default function ChatScreen() {
   const [busy, setBusy] = useState(false);
   const [improving, setImproving] = useState(false);
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const voiceMode = settings.autoSpeakReplies;
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [wakeDetected, setWakeDetected] = useState(false);
@@ -537,6 +538,7 @@ export default function ChatScreen() {
     if (!audioRecordingStartedRef.current || transcriptionInFlightRef.current) return;
     transcriptionInFlightRef.current = true;
     audioRecordingStartedRef.current = false;
+    setTranscribing(true);
     let recordingUri: string | null = null;
 
     try {
@@ -562,6 +564,7 @@ export default function ChatScreen() {
       }
       await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
       setListening(false);
+      setTranscribing(false);
       transcriptionInFlightRef.current = false;
       // If recording/transcription failed before sendMessage owned the turn,
       // restore offline wake-word listening instead of leaving the assistant idle.
@@ -911,6 +914,7 @@ export default function ChatScreen() {
   };
 
   const getStatusText = () => {
+    if (transcribing) return 'কথা লেখা হচ্ছে…';
     if (listening) return wakeDetected ? 'Oi Badboy সনাক্ত হয়েছে!' : 'কথা বলুন…';
     if (busy) return 'Badboy ভাবছে…';
     if (!settings.onlineAI) return 'অফলাইন মোড';
@@ -918,7 +922,7 @@ export default function ChatScreen() {
   };
 
   const getStatusColor = () => {
-    if (listening) return colors.primary;
+    if (listening || transcribing) return colors.primary;
     if (busy) return '#f59e0b';
     if (!settings.onlineAI) return colors.destructive;
     return colors.secondaryForeground;
@@ -1073,7 +1077,11 @@ export default function ChatScreen() {
 
         {/* Language Selector Toggle */}
         <Pressable
-          onPress={() => setSelectedLang((prev) => getNextVoiceLanguage(prev))}
+          onPress={() => {
+            const nextLang = toggleQuickVoiceLanguage(selectedLang);
+            setSelectedLang(nextLang);
+            updateSettings({ voiceLanguage: nextLang });
+          }}
           style={[styles.langToggle, { borderColor: colors.border, backgroundColor: colors.secondary }]}
           accessibilityRole="button"
           accessibilityLabel="ভাষা পরিবর্তন করুন"
@@ -1443,13 +1451,13 @@ export default function ChatScreen() {
         <Pressable
           onPress={() => void toggleVoice()}
           accessibilityRole="button"
-          accessibilityLabel={listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
-          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent}
-          style={[styles.roundButton, { backgroundColor: listening ? colors.primary : colors.secondary }]}
+          accessibilityLabel={transcribing ? 'কথা রূপান্তর হচ্ছে' : listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
+          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || transcribing}
+          style={[styles.roundButton, { backgroundColor: listening || transcribing ? colors.primary : colors.secondary, opacity: transcribing ? 0.65 : 1 }]}
         >
-          {listening
+          {listening || transcribing
             ? <ActivityIndicator size="small" color={colors.primaryForeground} />
-            : <Feather name="mic" size={18} color={listening ? colors.primaryForeground : colors.foreground} />}
+            : <Feather name="mic" size={18} color={colors.foreground} />}
         </Pressable>
         <Pressable
           onPress={() => updateSettings({ autoSpeakReplies: !voiceMode })}
