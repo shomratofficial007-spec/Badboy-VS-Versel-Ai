@@ -110,8 +110,12 @@ test('voice submission resolves sent, not-sent, rejected and synchronously throw
 });
 
 test('standby notification only promises Hey Badboy when wake-word input and consent are enabled', () => {
-  assert.equal(getVoiceStandbyNotificationText(true, true, true), VOICE_STANDBY_NOTIFICATION_TEXT);
-  assert.match(getVoiceStandbyNotificationText(false, true, true), /Settings/);
-  assert.match(getVoiceStandbyNotificationText(true, false, true), /Settings/);
-  assert.match(getVoiceStandbyNotificationText(true, true, false), /Settings/);
+  assert.equal(getVoiceStandbyNotificationText(true, true, true, true), VOICE_STANDBY_NOTIFICATION_TEXT);
+  assert.match(getVoiceStandbyNotificationText(false, true, true, true), /Settings/);
+  assert.match(getVoiceStandbyNotificationText(true, false, true, true), /Settings/);
+  assert.match(getVoiceStandbyNotificationText(true, true, false, true), /Settings/);
+});
+
+test('standby notification does not claim wake-word readiness before listener startup succeeds', () => {
+  assert.match(getVoiceStandbyNotificationText(true, true, true, false), /Settings/);
 });
