@@ -64,7 +64,7 @@ test('automatic TTS requires an active voice session and enabled Voice Output', 
 
 
 test('offline standby notification preserves the requested wake-word reactivation instruction', () => {
-  assert.equal(VOICE_STANDBY_NOTIFICATION_TEXT, "Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’");
+  assert.equal(VOICE_STANDBY_NOTIFICATION_TEXT, "Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’।");
 });
 
 test('a spoken turn has a bounded recording safety cap', () => {
