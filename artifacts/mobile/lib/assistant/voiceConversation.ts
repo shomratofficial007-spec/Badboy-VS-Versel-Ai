@@ -3,6 +3,17 @@ export const WAKE_WORD_FOLLOWUP_TIMEOUT_MS = 25_000;
 /** Exact offline/standby notification shown after the user closes a voice session. */
 export const VOICE_STANDBY_NOTIFICATION_TEXT = "Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’।";
 
+/** Do not tell users to say Hey Badboy when wake-word capture is disabled or lacks consent. */
+export function getVoiceStandbyNotificationText(
+  wakeWordEnabled: boolean,
+  voiceInputEnabled: boolean,
+  voiceProcessingConsent: boolean,
+): string {
+  return wakeWordEnabled && voiceInputEnabled && voiceProcessingConsent
+    ? VOICE_STANDBY_NOTIFICATION_TEXT
+    : 'Badboy AI Offline — Hey Badboy চালু করতে Settings-এ Voice Input, Voice Consent ও Wake Word চালু করুন।';
+}
+
 /** Safety cap for a single spoken turn; continuous sessions start a fresh turn afterwards. */
 export const VOICE_MAX_RECORDING_MS = 120_000;
 
