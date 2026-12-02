@@ -7,6 +7,20 @@
 
 import { sanitizeSpeechText } from './speechText';
 
+function supportsNativeContinuousRecognition(): boolean {
+  try {
+    // Android's continuous SpeechRecognizer mode is supported from API 33.
+    // Older Android versions use the serialized end -> restart fallback.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const version = require('react-native')?.Platform?.Version;
+    if (getPlatformOS() !== 'android') return true;
+    const apiLevel = typeof version === 'number' ? version : Number.parseInt(String(version), 10);
+    return Number.isFinite(apiLevel) && apiLevel >= 33;
+  } catch {
+    return false;
+  }
+}
+
 function getPlatformOS(): string {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -195,6 +209,8 @@ export function selectVoiceForLanguage(
 
 interface SpeechCallbacks {
   onTranscript: (text: string, isFinal: boolean) => void;
+  /** Keep the native recognizer alive across final segments for Live Voice Conversation. */
+  continuous?: boolean;
   onConfidence?: (confidence: number | null) => void;
   onError?: (errorType?: string) => void;
   onDone?: () => void;
@@ -405,11 +421,15 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
 
   if (useNative && nativeModule) {
     let finished = false;
+    let cancelRequested = false;
     let hasReceivedTranscript = false;
+    let restartTimer: ReturnType<typeof setTimeout> | null = null;
     const finish = () => {
       if (finished) return;
       finished = true;
       clearWatchdog();
+      if (restartTimer) clearTimeout(restartTimer);
+      restartTimer = null;
       callbacks.onDone?.();
     };
 
@@ -423,6 +443,29 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         }
       });
       subscriptions.length = 0;
+    };
+
+    const scheduleNativeRestart = () => {
+      if (!callbacks.continuous || finished || cancelRequested || restartTimer) return;
+      restartTimer = setTimeout(() => {
+        restartTimer = null;
+        if (finished || cancelRequested) return;
+        resetWatchdog(() => nativeModule.abort(), cleanup, finish, 'start_failed', 120000);
+        void Promise.resolve(nativeModule.start({
+          lang: callbacks.lang ?? 'bn-BD',
+          interimResults: true,
+          // Android 13+ supports the platform continuous mode. On older Android,
+          // the end event restarts one-shot recognition without overlapping sessions.
+          continuous: supportsNativeContinuousRecognition(),
+          maxAlternatives: 5,
+        })).catch((cause: unknown) => {
+          console.warn('[BadboyVoice] Continuous recognition restart failed', {
+            error: cause instanceof Error ? cause.message : String(cause),
+          });
+          finish();
+          callbacks.onError?.('start_failed');
+        });
+      }, 350);
     };
 
     const startNative = async () => {
@@ -501,7 +544,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
               callbacks.onTranscript(transcript, isFinal);
             }
 
-            if (isFinal) {
+            if (isFinal && !callbacks.continuous) {
               try {
                 nativeModule.stop();
               } catch {
@@ -536,6 +579,12 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         subscriptions.push(errSub);
 
         const endSub = nativeModule.addListener('end', () => {
+          if (callbacks.continuous && !finished && !cancelRequested) {
+            // Android recognizers may terminate a segment after silence/provider limits.
+            // Restart only after the previous native session has emitted end.
+            scheduleNativeRestart();
+            return;
+          }
           cleanup();
           finish();
         });
@@ -547,7 +596,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         await nativeModule.start({
           lang: recognitionLanguage,
           interimResults: true,
-          continuous: false,
+          continuous: callbacks.continuous && supportsNativeContinuousRecognition(),
           maxAlternatives: 5,
         });
       } catch (cause) {
@@ -565,6 +614,9 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
     void startNative();
 
     return () => {
+      cancelRequested = true;
+      if (restartTimer) clearTimeout(restartTimer);
+      restartTimer = null;
       try {
         nativeModule.abort();
       } catch {
