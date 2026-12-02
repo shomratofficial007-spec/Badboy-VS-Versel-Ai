@@ -195,6 +195,7 @@ export function selectVoiceForLanguage(
 
 interface SpeechCallbacks {
   onTranscript: (text: string, isFinal: boolean) => void;
+  onConfidence?: (confidence: number | null) => void;
   onError?: (errorType?: string) => void;
   onDone?: () => void;
   onWakeWordDetected?: () => void;
@@ -216,7 +217,7 @@ type RecognitionInstance = {
 
 type RecognitionResultLike = {
   isFinal: boolean;
-  0?: { transcript?: unknown };
+  0?: { transcript?: unknown; confidence?: unknown };
   length: number;
 };
 
@@ -489,6 +490,11 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
             }
 
             if (transcript) {
+              const selected = results.find((result) => result?.transcript === transcript);
+              const confidence = typeof selected?.confidence === 'number' && Number.isFinite(selected.confidence)
+                ? selected.confidence
+                : null;
+              callbacks.onConfidence?.(confidence);
               if (containsWakePhrase(transcript)) {
                 callbacks.onWakeWordDetected?.();
               }
@@ -611,6 +617,11 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
     }
     const combined = `${finalText}${interimText}`.trim();
     if (combined) {
+      const selectedResult = event.results[event.resultIndex]?.[0];
+      const confidence = typeof selectedResult?.confidence === 'number' && Number.isFinite(selectedResult.confidence)
+        ? selectedResult.confidence
+        : null;
+      callbacks.onConfidence?.(confidence);
       hasReceivedTranscript = true;
       resetWatchdog(() => recognition.abort(), undefined, finish);
     }
