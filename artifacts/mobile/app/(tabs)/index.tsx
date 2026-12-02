@@ -47,7 +47,6 @@ import {
   shouldStopVoiceRecordingForSilence,
   toggleQuickVoiceLanguage,
   updateVoiceRecordingLifecycle,
-  VOICE_SILENCE_THRESHOLD_DBFS,
 } from '@/lib/assistant/voice';
 import type { ChatMessage } from '@/lib/assistant/types';
 import { useColors } from '@/hooks/useColors';
