@@ -126,6 +126,16 @@ class FloatingAssistantService : Service() {
     mainContent.addView(textColumn, LinearLayout.LayoutParams(dp(100), dp(42)))
     bubbleView.addView(mainContent, LinearLayout.LayoutParams(0, dp(50), 1f))
 
+    val stopButton = TextView(this).apply {
+      text = "■"
+      textSize = 13f
+      setTextColor(Color.rgb(255, 170, 120))
+      gravity = Gravity.CENTER
+      contentDescription = "Stop active recording, voice conversation, and speech."
+      setOnClickListener { BadboyJarvisBridge.requestVoiceStop() }
+    }
+    bubbleView.addView(stopButton, LinearLayout.LayoutParams(dp(24), dp(46)))
+
     val closeButton = TextView(this).apply {
       text = "×"
       textSize = 22f
