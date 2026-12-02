@@ -25,6 +25,7 @@ import {
   updateVoiceRecordingLifecycle,
   VOICE_SILENCE_DURATION_MS,
   supportsNativeContinuousRecognition,
+  shouldRestartContinuousRecognition,
 } from './voice.ts';
 
 test('voice preferences are remembered per language and restored when switching back', () => {
@@ -96,6 +97,13 @@ test('Android continuous SpeechRecognizer mode is gated to API 33+, with seriali
   assert.equal(supportsNativeContinuousRecognition('ios', 17), true);
   assert.equal(supportsNativeContinuousRecognition('web', undefined), true);
   assert.equal(supportsNativeContinuousRecognition('android', 'unknown'), false);
+});
+
+test('continuous recognizer restarts only while a live session is active and not cancelled', () => {
+  assert.equal(shouldRestartContinuousRecognition(true, false, false), true);
+  assert.equal(shouldRestartContinuousRecognition(false, false, false), false);
+  assert.equal(shouldRestartContinuousRecognition(true, true, false), false);
+  assert.equal(shouldRestartContinuousRecognition(true, false, true), false);
 });
 
 test('availability checks return booleans without throwing in the test runtime', () => {
