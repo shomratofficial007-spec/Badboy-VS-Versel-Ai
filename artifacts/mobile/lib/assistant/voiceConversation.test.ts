@@ -10,6 +10,7 @@ import {
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
   isSpeechConfidenceAcceptable,
+  isVoiceTranscriptEligibleForAutoSubmit,
 } from './voiceConversation';
 
 test('Hey Badboy follow-up waits 25 seconds before returning to wake-word standby', () => {
@@ -82,4 +83,17 @@ test('speech auto-submit requires explicit high-confidence recognition metadata'
   assert.equal(isSpeechConfidenceAcceptable(Number.NaN), false);
   assert.equal(isSpeechConfidenceAcceptable(-0.1), false);
   assert.equal(isSpeechConfidenceAcceptable(1.1), false);
+});
+
+
+test('automatic voice submission rejects low-quality transcript artifacts but preserves Bangla, English and mixed speech', () => {
+  assert.equal(isVoiceTranscriptEligibleForAutoSubmit('আমি বাসায় আছি', 0.91), true);
+  assert.equal(isVoiceTranscriptEligibleForAutoSubmit('hello Badboy', 0.82), true);
+  assert.equal(isVoiceTranscriptEligibleForAutoSubmit('হ্যালো Badboy', 0.78), true);
+  assert.equal(isVoiceTranscriptEligibleForAutoSubmit('না', 0.7), true);
+  assert.equal(isVoiceTranscriptEligibleForAutoSubmit('ও', 0.99), false);
+  assert.equal(isVoiceTranscriptEligibleForAutoSubmit('!!!', 0.99), false);
+  assert.equal(isVoiceTranscriptEligibleForAutoSubmit('aaaaaa', 0.99), false);
+  assert.equal(isVoiceTranscriptEligibleForAutoSubmit('আমি বলছি', 0.54), false);
+  assert.equal(isVoiceTranscriptEligibleForAutoSubmit('   ', 0.99), false);
 });
