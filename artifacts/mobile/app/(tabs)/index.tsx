@@ -1120,9 +1120,14 @@ export default function ChatScreen() {
   const toggleVoiceRef = useRef(toggleVoice);
   useEffect(() => { toggleVoiceRef.current = toggleVoice; }, [toggleVoice]);
   useEffect(() => {
-    if (Platform.OS !== 'android' || !settings.voiceProcessingConsent || !settings.wakeWordEnabled || !settings.voiceInputEnabled) return;
+    if (Platform.OS !== 'android' || !settings.voiceProcessingConsent || !settings.wakeWordEnabled || !settings.voiceInputEnabled) {
+      wakeWordAllowedRef.current = false;
+      setWakeWordReady(false);
+      return;
+    }
     let active = true;
     wakeWordAllowedRef.current = true;
+    setWakeWordReady(false);
     const subscription = subscribeToWakeWord(() => {
       if (!active || wakeHandoffRef.current) return;
       wakeHandoffRef.current = true;
@@ -1196,7 +1201,6 @@ export default function ChatScreen() {
     return () => {
       active = false;
       wakeWordAllowedRef.current = false;
-      setWakeWordReady(false);
       appStateSubscription.remove();
       subscription.remove();
       statusSubscription.remove();
