@@ -149,6 +149,27 @@ Each of the 12 requirements must have its own traceable tests and evidence. Repo
 
 Use **PASS**, **FAIL**, **PENDING**, **SKIPPED**, or **BLOCKED** per check. A build or unit-test pass does not prove real-world acoustic behavior. Physical-device testing must be reported separately.
 
+## Source-Level Implementation Status Snapshot
+
+This table records what is currently present in the PR branch. It is not a claim that the requirements pass acceptance: no row becomes **PASS** until the relevant test/build/CI or physical-device evidence exists.
+
+| # | Source-level evidence currently present | Status |
+| --- | --- | --- |
+| 1 | Manual dictation writes to the composer draft; manual mode does not auto-submit. Android recording has a basic activity gate. | PENDING |
+| 2 | Composer action policy selects attachment, microphone, and send when text/attachments exist. | PENDING |
+| 3 | Empty composer selects attachment, microphone recording, and live voice. | PENDING |
+| 4 | Explicit live session mode supports continuous capture, reply TTS, and stop handling. | PENDING |
+| 5 | Reply TTS is gated by active voice session and Voice Output setting; ordinary chat does not start TTS. | PENDING |
+| 6 | A three-frame transient filter exists; the offline wake-word service has Android NoiseSuppressor/AEC. The active Expo recording path does not yet have verified model-based VAD, AEC/noise-suppression integration, or provider confidence metadata. | BLOCKED |
+| 7 | KeyboardProvider, KeyboardAvoidingView, multiline composer, and safe-area spacing are present. Device/keyboard matrix is not run. | PENDING |
+| 8 | Animated logo/visualizer and floating status animation are present. Live partial transcription beside the widget is not yet implemented. | BLOCKED |
+| 9 | Compact draggable widget, separate hide/stop controls, offline notification status, and wake-triggered widget restore are implemented in source. Android lifecycle behavior is not device-verified. | PENDING |
+| 10 | Inverted-list near-latest scroll policy and return-to-latest control have targeted unit tests. | PENDING |
+| 11 | Runtime permission rationale/request and App Info route for permanent denial are present. Android-version behavior is not device-verified. | PENDING |
+| 12 | Flexible layouts and default orientation support are present. Small/large screen, landscape, density, and font-scale matrix is not run. | PENDING |
+
+**Verification state:** targeted source tests have been added, but were not executed in this environment. GitHub Actions currently returns no workflow runs for the latest commit SHA. Android APK build, full regression/security checks, and physical-device checks therefore remain **PENDING**. Requirement 6 and Requirement 8 remain **BLOCKED** on the missing implementation noted above.
+
 ## Current Status
 
-This is the requirements baseline only. Implementation, tests, CI, APK generation, and physical-device validation are pending until separately completed and evidenced. Keep the pull request open for owner review; do not merge without explicit approval.
+The requirements baseline and source-level status are tracked above. Do not mark requirements complete without evidence from the acceptance gate. Keep the pull request open for owner review; do not merge without explicit approval.
