@@ -20,6 +20,7 @@ import {
   shouldStopVoiceRecordingForSilence,
   shouldConfirmVoiceActivity,
   isVoiceActivityFrame,
+  updateVoiceActivityWindow,
   VOICE_ACTIVITY_CONFIRMATION_FRAMES,
   VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS,
   shouldFinalizeStoppedVoiceRecording,
@@ -150,6 +151,29 @@ test('voice activity meter rejects silence, missing values and invalid samples',
   assert.equal(isVoiceActivityFrame(undefined), false);
   assert.equal(isVoiceActivityFrame(Number.NaN), false);
   assert.equal(isVoiceActivityFrame(Number.POSITIVE_INFINITY), false);
+});
+
+test('voice activity window requires consecutive above-threshold frames and resets on silence', () => {
+  const first = updateVoiceActivityWindow(-30, 1000, 0, 0);
+  assert.deepEqual(first, { frameCount: 1, startedAt: 1000, confirmed: false });
+  const second = updateVoiceActivityWindow(-31, 1250, first.frameCount, first.startedAt);
+  assert.deepEqual(second, { frameCount: 2, startedAt: 1000, confirmed: false });
+  const silence = updateVoiceActivityWindow(-60, 1500, second.frameCount, second.startedAt);
+  assert.deepEqual(silence, { frameCount: 0, startedAt: 0, confirmed: false });
+  const afterGap = updateVoiceActivityWindow(-32, 1750, silence.frameCount, silence.startedAt);
+  assert.deepEqual(afterGap, { frameCount: 1, startedAt: 1750, confirmed: false });
+  const afterSecond = updateVoiceActivityWindow(-32, 2000, afterGap.frameCount, afterGap.startedAt);
+  const confirmed = updateVoiceActivityWindow(-32, 2250, afterSecond.frameCount, afterSecond.startedAt);
+  assert.deepEqual(confirmed, { frameCount: 3, startedAt: 1750, confirmed: true });
+});
+
+test('voice activity window restarts after stale or backwards timestamps', () => {
+  assert.deepEqual(updateVoiceActivityWindow(-30, 3000, 2, 1000), {
+    frameCount: 1, startedAt: 3000, confirmed: false,
+  });
+  assert.deepEqual(updateVoiceActivityWindow(-30, 900, 2, 1000), {
+    frameCount: 1, startedAt: 900, confirmed: false,
+  });
 });
 
 test('voice activity confirmation rejects single transient spikes and requires sustained recent frames', () => {
