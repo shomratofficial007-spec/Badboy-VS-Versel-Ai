@@ -50,3 +50,18 @@ export function shouldContinueVoiceSession(
 ): boolean {
   return sessionMode === 'live' || (sessionMode === 'wake' && autoSubmitEnabled);
 }
+
+
+/** Auto-submit only when the recognizer supplies an explicit, finite confidence score. */
+export function isSpeechConfidenceAcceptable(
+  confidence: number | null | undefined,
+  minimum = 0.55,
+): boolean {
+  return typeof confidence === 'number' &&
+    Number.isFinite(confidence) &&
+    confidence >= minimum &&
+    confidence <= 1 &&
+    Number.isFinite(minimum) &&
+    minimum >= 0 &&
+    minimum <= 1;
+}
