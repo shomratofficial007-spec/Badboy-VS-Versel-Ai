@@ -1717,8 +1717,8 @@ export default function ChatScreen() {
           onPress={() => void toggleVoice()}
           accessibilityRole="button"
           accessibilityLabel={transcribing ? 'কথা রূপান্তর হচ্ছে' : voiceSessionMode === 'manual' || listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
-          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent}
-          style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' ? colors.primary : colors.secondary, opacity: transcribing ? 0.65 : 1 }]}
+          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || voiceSessionMode === 'wake'}
+          style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' ? colors.primary : colors.secondary, opacity: transcribing || voiceSessionMode === 'wake' ? 0.45 : 1 }]}
         >
           {listening || transcribing || voiceSessionMode === 'manual'
             ? <Feather name="mic-off" size={18} color={colors.primaryForeground} />
