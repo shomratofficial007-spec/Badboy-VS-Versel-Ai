@@ -146,7 +146,7 @@ class FloatingAssistantService : Service() {
       textSize = 13f
       setTextColor(Color.rgb(255, 170, 120))
       gravity = Gravity.CENTER
-      contentDescription = "Stop active recording, voice conversation, and speech."
+      contentDescription = "Close the active voice conversation, stop recording and speech, then return to Hey Badboy standby."
       setOnClickListener { BadboyJarvisBridge.requestVoiceStop() }
     }
     bubbleView.addView(stopButton, LinearLayout.LayoutParams(dp(24), dp(46)))
