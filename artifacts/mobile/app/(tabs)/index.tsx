@@ -193,6 +193,7 @@ export default function ChatScreen() {
   const wakeFollowupTokenRef = useRef(0);
   const wakeResumePromiseRef = useRef<Promise<void> | null>(null);
   const wakeWordAllowedRef = useRef(false);
+  const wakePermissionCheckInFlightRef = useRef(false);
   const microphonePermissionDeniedRef = useRef(false);
 
   useEffect(() => {
@@ -1163,6 +1164,8 @@ export default function ChatScreen() {
       }
     });
     const startWakeWordIfPermitted = async () => {
+      if (wakePermissionCheckInFlightRef.current) return;
+      wakePermissionCheckInFlightRef.current = true;
       try {
         const permissionGranted = await ensureVoiceMicrophonePermission();
         if (!active) return;
@@ -1182,6 +1185,8 @@ export default function ChatScreen() {
         wakeWordAllowedRef.current = false;
         setWakeWordReady(false);
         if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
+      } finally {
+        wakePermissionCheckInFlightRef.current = false;
       }
     };
     void startWakeWordIfPermitted();
@@ -1192,7 +1197,8 @@ export default function ChatScreen() {
         voiceSessionModeRef.current !== null ||
         voiceSessionActiveRef.current ||
         wakeHandoffRef.current ||
-        wakeResumePromiseRef.current
+        wakeResumePromiseRef.current ||
+        wakePermissionCheckInFlightRef.current
       ) return;
       // Re-check runtime permissions and restore standby capture after Android Settings/app resume.
       wakeWordAllowedRef.current = true;
