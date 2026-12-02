@@ -1735,7 +1735,7 @@ export default function ChatScreen() {
           accessibilityRole="button"
           accessibilityLabel={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'লাইভ ভয়েস কথোপকথন চলছে' : transcribing ? 'কথা রূপান্তর হচ্ছে' : voiceSessionMode === 'manual' || listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
           disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || voiceSessionMode === 'wake' || voiceSessionMode === 'live'}
-          style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' ? colors.primary : colors.secondary, opacity: transcribing || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 0.45 : 1 }]}
+          style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primary : colors.secondary, opacity: transcribing || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 0.45 : 1 }]}
         >
           {listening || transcribing || voiceSessionMode === 'manual'
             ? <Feather name="mic-off" size={18} color={colors.primaryForeground} />
@@ -1767,7 +1767,7 @@ export default function ChatScreen() {
             accessibilityRole="button"
             accessibilityLabel={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
             disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake' && voiceSessionMode !== 'live') || (listening && voiceSessionMode === 'manual')}
-            style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake') || (listening && voiceSessionMode === 'manual') ? 0.45 : 1 }]}
+            style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake' && voiceSessionMode !== 'live') || (listening && voiceSessionMode === 'manual') ? 0.45 : 1 }]}
           >
             <Feather name={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'phone-off' : 'headphones'} size={18} color={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primaryForeground : colors.foreground} />
           </Pressable>
