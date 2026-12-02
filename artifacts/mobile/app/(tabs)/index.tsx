@@ -1737,7 +1737,7 @@ export default function ChatScreen() {
           disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || voiceSessionMode === 'wake' || voiceSessionMode === 'live'}
           style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primary : colors.secondary, opacity: transcribing || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 0.45 : 1 }]}
         >
-          {listening || transcribing || voiceSessionMode === 'manual'
+          {listening || transcribing || voiceSessionMode === 'manual' || voiceSessionMode === 'wake' || voiceSessionMode === 'live'
             ? <Feather name="mic-off" size={18} color={colors.primaryForeground} />
             : <Feather name="mic" size={18} color={colors.foreground} />}
         </Pressable>
@@ -1763,7 +1763,7 @@ export default function ChatScreen() {
           ) : null}
         ) : (
           <Pressable
-            onPress={() => void toggleLiveVoiceConversation()
+            onPress={() => void toggleLiveVoiceConversation()}
             accessibilityRole="button"
             accessibilityLabel={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
             disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake' && voiceSessionMode !== 'live') || (listening && voiceSessionMode === 'manual')}
