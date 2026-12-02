@@ -76,6 +76,7 @@ import {
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
   isSpeechConfidenceAcceptable,
+  isVoiceTranscriptEligibleForAutoSubmit,
 } from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
@@ -450,7 +451,7 @@ export default function ChatScreen() {
             setDraft(cleanTranscript);
             const activeMode = voiceSessionModeRef.current;
             if (!shouldAutoSubmitVoiceTranscript(settings.autoSubmitVoice, activeMode)) return;
-            if (!isSpeechConfidenceAcceptable(voiceConfidenceRef.current)) {
+            if (!isVoiceTranscriptEligibleForAutoSubmit(cleanTranscript, voiceConfidenceRef.current)) {
               setError('কথার confidence নিশ্চিত নয়। Transcript যাচাই করে Send চাপুন।');
               return;
             }
