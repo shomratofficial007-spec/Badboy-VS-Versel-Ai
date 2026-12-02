@@ -60,7 +60,7 @@ import { createStreamChunkBuffer } from '@/lib/assistant/streamChunkBuffer';
 import { createChatLatencyTracker } from '@/lib/assistant/chatLatencyMetrics';
 import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryContext';
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
-import { readVisibleScreenText, setFloatingAssistantStatus } from '@/lib/assistant/jarvis';
+import { readVisibleScreenText, setFloatingAssistantStatus, subscribeToFloatingAssistantStop } from '@/lib/assistant/jarvis';
 import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
 import {
   shouldAutoSubmitVoiceTranscript,
@@ -923,27 +923,45 @@ export default function ChatScreen() {
     startVoiceCapture,
   ]);
 
+  const stopActiveVoiceSession = useCallback(async () => {
+    setVoiceSession(null);
+    voiceSessionActiveRef.current = false;
+    if (busy) suppressAutoSpeakForNextReplyRef.current = true;
+    stopSpeaking();
+    setSpeakingMessageId(null);
+    stopDictationRef.current?.();
+    stopDictationRef.current = null;
+
+    if (audioRecordingStartedRef.current) {
+      await finishRecordedVoice();
+    } else {
+      setListening(false);
+      await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
+      voiceSessionActiveRef.current = true;
+      await resumeWakeWord();
+    }
+  }, [busy, finishRecordedVoice, resumeWakeWord, setVoiceSession]);
+
+  useEffect(() => {
+    const subscription = subscribeToFloatingAssistantStop(() => {
+      void stopActiveVoiceSession();
+    });
+    return () => subscription.remove();
+  }, [stopActiveVoiceSession]);
+
   const toggleLiveVoiceConversation = useCallback(async () => {
-    if (Platform.OS === 'web') {
-      setError('Live Voice Conversation বর্তমানে Android অ্যাপে উপলভ্য।');
+    const sessionActive =
+      voiceSessionModeRef.current !== null ||
+      listening ||
+      transcribing ||
+      Boolean(speakingMessageId);
+    if (sessionActive) {
+      await stopActiveVoiceSession();
       return;
     }
 
-    if (voiceSessionModeRef.current === 'wake' || voiceSessionModeRef.current === 'live') {
-      // Stop the active conversation without submitting a partial turn. The
-      // transcript remains editable, then the background wake listener resumes.
-      setVoiceSession(null);
-      voiceSessionActiveRef.current = false;
-      if (busy) suppressAutoSpeakForNextReplyRef.current = true;
-      stopSpeaking();
-      if (audioRecordingStartedRef.current) {
-        await finishRecordedVoice();
-      } else {
-        setListening(false);
-        await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
-        voiceSessionActiveRef.current = true;
-        await resumeWakeWord();
-      }
+    if (Platform.OS === 'web') {
+      setError('Live Voice Conversation বর্তমানে Android অ্যাপে উপলভ্য।');
       return;
     }
 
@@ -955,7 +973,7 @@ export default function ChatScreen() {
     setVoiceSession('live');
     setWakeDetected(false);
     await toggleVoice();
-  }, [busy, finishRecordedVoice, resumeWakeWord, settings.voiceOutputEnabled, setVoiceSession, toggleVoice]);
+  }, [listening, settings.voiceOutputEnabled, setVoiceSession, speakingMessageId, stopActiveVoiceSession, toggleVoice, transcribing]);
 
   // Android foreground microphone service is started only after voice consent and permission.
   const wakeHandoffRef = useRef(false);
