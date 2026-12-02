@@ -155,7 +155,7 @@ This table records what is currently present in the PR branch. It is not a claim
 
 | # | Source-level evidence currently present | Status |
 | --- | --- | --- |
-| 1 | Manual dictation writes to the composer draft; manual mode does not auto-submit. Android recording has a basic activity gate. | PENDING |
+| 1 | Android recorded dictation leaves language unset for provider-side spoken-language detection and writes the transcript to the composer draft; manual mode does not auto-submit. | PENDING |
 | 2 | Composer action policy selects attachment, microphone, and send when text/attachments exist. | PENDING |
 | 3 | Empty composer selects attachment, microphone recording, and live voice. | PENDING |
 | 4 | Explicit live session mode supports continuous capture, reply TTS, and stop handling. | PENDING |
