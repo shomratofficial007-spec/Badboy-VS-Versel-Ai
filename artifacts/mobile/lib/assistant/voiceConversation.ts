@@ -23,7 +23,7 @@ export function shouldContinueVoiceConversation(
 
 /**
  * Manual dictation always remains editable in the composer until the user sends it.
- * Only an explicitly activated Hey Badboy wake-word conversation auto-submits turns.
+ * Wake-word turns follow the auto-submit setting; explicit live sessions submit continuously.
  */
 export function shouldAutoSubmitVoiceTranscript(
   autoSubmitEnabled: boolean,
@@ -32,7 +32,7 @@ export function shouldAutoSubmitVoiceTranscript(
   return sessionMode === 'live' || (sessionMode === 'wake' && autoSubmitEnabled);
 }
 
-/** Only a Hey Badboy wake-word session may automatically start another capture. */
+/** Only enabled wake-word auto-submit and explicit live sessions restart capture automatically. */
 export function shouldContinueVoiceSession(
   sessionMode: VoiceConversationMode,
   autoSubmitEnabled: boolean,
