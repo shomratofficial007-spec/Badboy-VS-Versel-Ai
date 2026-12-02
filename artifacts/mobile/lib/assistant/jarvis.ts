@@ -5,6 +5,7 @@ type NativeJarvisModule = {
   canDrawOverlays(): boolean;
   openOverlayPermissionSettings(): Promise<boolean>;
   startFloatingAssistant(): Promise<boolean>;
+  ensureFloatingAssistant(): Promise<boolean>;
   stopFloatingAssistant(): Promise<boolean>;
   hideFloatingAssistant(): Promise<boolean>;
   setFloatingAssistantStatus(status: string): Promise<boolean>;
@@ -39,6 +40,13 @@ export async function startFloatingAssistant(): Promise<void> {
   }
   const started = await nativeModule().startFloatingAssistant();
   if (!started) throw new Error('Android could not start the Jarvis floating assistant service.');
+}
+
+/** Restore the service without overriding a user's explicit hide-widget choice. */
+export async function ensureFloatingAssistant(): Promise<void> {
+  if (!canDrawFloatingAssistant()) return;
+  const started = await nativeModule().ensureFloatingAssistant();
+  if (!started) throw new Error('Android could not restore the Jarvis floating assistant service.');
 }
 
 export async function stopFloatingAssistant(): Promise<void> {
