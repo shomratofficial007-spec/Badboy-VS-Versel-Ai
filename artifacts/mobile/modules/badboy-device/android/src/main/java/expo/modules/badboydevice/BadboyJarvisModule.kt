@@ -35,17 +35,11 @@ class BadboyJarvisModule : Module() {
       true
     }
     AsyncFunction("hideFloatingAssistant") {
-      val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
-      val intent = Intent(context, FloatingAssistantService::class.java).setAction(FloatingAssistantService.ACTION_HIDE_WIDGET)
-      if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+      FloatingAssistantService.hideActiveWidget()
       true
     }
     AsyncFunction("setFloatingAssistantStatus") { status: String ->
-      val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
-      val intent = Intent(context, FloatingAssistantService::class.java)
-        .setAction(FloatingAssistantService.ACTION_UPDATE_STATUS)
-        .putExtra(FloatingAssistantService.EXTRA_STATUS, status.take(48))
-      if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+      FloatingAssistantService.updateActiveStatus(status.take(48))
       true
     }
     Function("isAccessibilityEnabled") {
