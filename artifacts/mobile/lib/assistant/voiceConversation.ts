@@ -90,3 +90,19 @@ export function isSpeechConfidenceAcceptable(
     minimum >= 0 &&
     minimum <= 1;
 }
+
+/** Convert a rejected voice-send promise into an explicit result for UI recovery. */
+export type VoiceSubmissionResult =
+  | { status: 'sent' }
+  | { status: 'not-sent' }
+  | { status: 'failed'; error: unknown };
+
+export async function resolveVoiceSubmission(
+  submission: Promise<boolean>,
+): Promise<VoiceSubmissionResult> {
+  try {
+    return (await submission) ? { status: 'sent' } : { status: 'not-sent' };
+  } catch (error) {
+    return { status: 'failed', error };
+  }
+}
