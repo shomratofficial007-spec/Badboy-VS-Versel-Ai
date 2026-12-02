@@ -16,8 +16,8 @@ test('transcription language trims and normalizes case', () => {
   assert.equal(getTranscriptionLanguageCode(' EN '), 'en');
 });
 
-test('invalid or unsupported locale strings safely fall back to English', () => {
-  assert.equal(getTranscriptionLanguageCode(''), 'en');
+test('blank language enables provider auto-detection while invalid locale strings fall back to English', () => {
+  assert.equal(getTranscriptionLanguageCode(''), '');
   assert.equal(getTranscriptionLanguageCode('unknown-locale'), 'en');
   assert.equal(getTranscriptionLanguageCode('123-US'), 'en');
 });
