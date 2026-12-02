@@ -6,6 +6,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   BackHandler,
   Alert,
   Animated,
@@ -1142,25 +1143,35 @@ export default function ChatScreen() {
         setError(status.message ?? 'Hey Badboy-এর wake listener বন্ধ হয়ে গেছে।');
       }
     });
-    void ensureVoiceMicrophonePermission().then((permissionGranted) => {
-      if (!active) return;
-      if (!permissionGranted) {
-        wakeWordAllowedRef.current = false;
-        return;
-      }
-      return startOfflineWakeWord().then((status) => {
+    const startWakeWordIfPermitted = async () => {
+      try {
+        const permissionGranted = await ensureVoiceMicrophonePermission();
+        if (!active) return;
+        if (!permissionGranted) {
+          wakeWordAllowedRef.current = false;
+          return;
+        }
+        const status = await startOfflineWakeWord();
         if (status.state === 'error') {
           wakeWordAllowedRef.current = false;
           setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
         }
-      });
-    }).catch((cause) => {
-      wakeWordAllowedRef.current = false;
-      if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
+      } catch (cause) {
+        wakeWordAllowedRef.current = false;
+        if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
+      }
+    };
+    void startWakeWordIfPermitted();
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || !active || wakeWordAllowedRef.current) return;
+      // Re-check runtime permissions after the user returns from Android Settings.
+      wakeWordAllowedRef.current = true;
+      void startWakeWordIfPermitted();
     });
     return () => {
       active = false;
       wakeWordAllowedRef.current = false;
+      appStateSubscription.remove();
       subscription.remove();
       statusSubscription.remove();
       void stopOfflineWakeWord().catch(() => undefined);
