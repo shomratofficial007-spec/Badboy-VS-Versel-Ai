@@ -549,6 +549,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         // Ask Android's active speech provider which locales it actually supports.
         // On Android 12 and older this API may be unavailable; in that case keep
         // the selected locale and let the provider return its normal result/error.
+        let defaultLocaleUnsupported = false;
         try {
           if (typeof nativeModule.getSupportedLocales === 'function') {
             const support = await nativeModule.getSupportedLocales({});
@@ -566,13 +567,11 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
                 });
                 recognitionLanguage = compatibleLocale;
               } else {
-                console.error('[BadboyVoice] Selected language is not supported by the active provider', {
+                defaultLocaleUnsupported = true;
+                console.warn('[BadboyVoice] Selected language is not supported by the default provider; checking the Google on-device fallback', {
                   requested: recognitionLanguage,
                   supportedLocaleCount: locales.length,
                 });
-                callbacks.onError?.('language-not-supported');
-                finish();
-                return;
               }
             }
           }
@@ -598,16 +597,33 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
                 androidRecognitionServicePackage: 'com.google.android.as',
               });
               if (finished) return;
+              const installedLocales: string[] = Array.isArray(googleSupport?.installedLocales)
+                ? googleSupport.installedLocales
+                : [];
               androidLanguageSwitchOptions = getAndroidSpeechLanguageSwitchOptions(
                 os,
                 platformVersion,
                 recognitionLanguage,
-                Array.isArray(googleSupport?.installedLocales) ? googleSupport.installedLocales : [],
+                installedLocales,
               );
+              if (androidLanguageSwitchOptions) {
+                const selectedBase = recognitionLanguage.split(/[-_]/, 1)[0]?.toLowerCase();
+                const compatibleGoogleLocale = installedLocales.find(
+                  (locale) => locale.split(/[-_]/, 1)[0]?.toLowerCase() === selectedBase,
+                );
+                if (compatibleGoogleLocale) recognitionLanguage = compatibleGoogleLocale;
+                else androidLanguageSwitchOptions = null;
+              }
             } catch {
               androidLanguageSwitchOptions = null;
             }
           }
+        }
+
+        if (defaultLocaleUnsupported && !androidLanguageSwitchOptions) {
+          callbacks.onError?.('language-not-supported');
+          finish();
+          return;
         }
 
         const perm = await nativeModule.requestPermissionsAsync();
