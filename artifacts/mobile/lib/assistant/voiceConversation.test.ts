@@ -4,6 +4,7 @@ import {
   shouldAutoSubmitVoiceTranscript,
   shouldContinueVoiceConversation,
   shouldContinueVoiceSession,
+  shouldSpeakAssistantReply,
   shouldExpireWakeWordFollowup,
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
@@ -51,6 +52,13 @@ test('only wake-word auto-submit and explicit live sessions restart capture', ()
   assert.equal(shouldContinueVoiceSession('live', false), true);
   assert.equal(shouldContinueVoiceSession('live', true), true);
   assert.equal(shouldContinueVoiceSession(null, true), false);
+});
+
+test('automatic TTS requires an active voice session and enabled Voice Output', () => {
+  assert.equal(shouldSpeakAssistantReply(false, false), false);
+  assert.equal(shouldSpeakAssistantReply(false, true), false);
+  assert.equal(shouldSpeakAssistantReply(true, false), false);
+  assert.equal(shouldSpeakAssistantReply(true, true), true);
 });
 
 test('a spoken turn has a bounded recording safety cap', () => {
