@@ -341,6 +341,12 @@ export default function ChatScreen() {
           lastError = cause instanceof Error ? cause.message : lastError;
         }
 
+        if (/permission/i.test(lastError)) {
+          // Permission denial needs user action; repeated retries would re-prompt without helping.
+          wakeWordAllowedRef.current = false;
+          setWakeWordReady(false);
+          break;
+        }
         if (!wakeWordAllowedRef.current) {
           await stopOfflineWakeWord().catch(() => undefined);
           voiceSessionActiveRef.current = false;
