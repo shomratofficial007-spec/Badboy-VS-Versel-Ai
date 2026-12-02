@@ -74,6 +74,7 @@ import {
   shouldExpireWakeWordFollowup,
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
+  VOICE_STANDBY_NOTIFICATION_TEXT,
 } from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
@@ -1244,7 +1245,7 @@ export default function ChatScreen() {
   };
 
   const floatingVoiceStatus = voiceStandbyOffline
-    ? 'Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’।’
+    ? VOICE_STANDBY_NOTIFICATION_TEXT
     : transcribing
     ? 'কথা লেখা হচ্ছে…'
     : listening
