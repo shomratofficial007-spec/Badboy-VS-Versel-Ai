@@ -1734,9 +1734,19 @@ export default function ChatScreen() {
           >
             {busy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="arrow-up" size={20} color={colors.primaryForeground} />}
           </Pressable>
+          {voiceSessionMode === 'wake' ? (
+            <Pressable
+              onPress={() => void toggleLiveVoiceConversation()}
+              accessibilityRole="button"
+              accessibilityLabel="লাইভ ভয়েস কথোপকথন বন্ধ করুন"
+              style={[styles.roundButton, { backgroundColor: colors.primary }]}
+            >
+              <Feather name="phone-off" size={18} color={colors.primaryForeground} />
+            </Pressable>
+          ) : null}
         ) : (
           <Pressable
-            onPress={() => void toggleLiveVoiceConversation()}
+            onPress={() => void toggleLiveVoiceConversation()
             accessibilityRole="button"
             accessibilityLabel={voiceSessionMode === 'wake' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
             disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake') || (listening && voiceSessionMode === 'manual')}
