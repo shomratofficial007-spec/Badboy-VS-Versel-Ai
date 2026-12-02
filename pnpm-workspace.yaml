@@ -67,10 +67,13 @@ onlyBuiltDependencies:
   - unrs-resolver
 
 overrides:
-  # Reproducible, patched transitive dependencies from the November 2026 audit.
+  # Reproducible, patched transitive dependencies from the November-December 2026 audit.
   proxy-addr: 2.0.8
   brace-expansion: 5.0.12
-  node-forge: 1.4.3
+  node-forge: 1.4.4
+  "ws@^7.0.0": 7.5.14
+  "ws@^8.0.0": 8.23.1
+  terser: 5.51.4
   source-map-js: 1.2.2
   markdown-it: 14.3.3
   body-parser: 2.4.0
