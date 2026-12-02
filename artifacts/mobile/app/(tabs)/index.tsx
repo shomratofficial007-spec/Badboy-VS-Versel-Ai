@@ -44,6 +44,8 @@ import {
   speak,
   stopSpeaking,
   shouldStopVoiceRecordingForSilence,
+  shouldConfirmVoiceActivity,
+  VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS,
   toggleQuickVoiceLanguage,
   updateVoiceRecordingLifecycle,
   VOICE_SILENCE_THRESHOLD_DBFS,
@@ -143,6 +145,8 @@ export default function ChatScreen() {
   const voiceCaptureStartingRef = useRef(false);
   const speechDetectedRef = useRef(false);
   const lastVoiceActivityAtRef = useRef(0);
+  const voiceActivityFramesRef = useRef(0);
+  const voiceActivityWindowStartedAtRef = useRef(0);
   const voiceSessionActiveRef = useRef(false);
   const voiceSessionModeRef = useRef<'wake' | 'manual' | 'live' | null>(null);
   const suppressAutoSpeakForNextReplyRef = useRef(false);
@@ -400,6 +404,8 @@ export default function ChatScreen() {
       transcriptionInFlightRef.current = false;
       speechDetectedRef.current = false;
       lastVoiceActivityAtRef.current = 0;
+      voiceActivityFramesRef.current = 0;
+      voiceActivityWindowStartedAtRef.current = 0;
       audioRecordingStartedRef.current = true;
       audioRecorder.record({ forDuration: VOICE_MAX_RECORDING_MS / 1000 });
       setError(null);
@@ -782,10 +788,37 @@ export default function ChatScreen() {
 
     const now = Date.now();
     if (meter > VOICE_SILENCE_THRESHOLD_DBFS) {
-      if (wakeFollowupTimerRef.current) { clearTimeout(wakeFollowupTimerRef.current); wakeFollowupTimerRef.current = null; }
-      speechDetectedRef.current = true;
-      lastVoiceActivityAtRef.current = now;
+      if (
+        !voiceActivityWindowStartedAtRef.current ||
+        now - voiceActivityWindowStartedAtRef.current > VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS
+      ) {
+        voiceActivityWindowStartedAtRef.current = now;
+        voiceActivityFramesRef.current = 0;
+      }
+      voiceActivityFramesRef.current += 1;
+      if (
+        speechDetectedRef.current ||
+        shouldConfirmVoiceActivity(
+          voiceActivityFramesRef.current,
+          now - voiceActivityWindowStartedAtRef.current,
+        )
+      ) {
+        if (wakeFollowupTimerRef.current) {
+          clearTimeout(wakeFollowupTimerRef.current);
+          wakeFollowupTimerRef.current = null;
+        }
+        speechDetectedRef.current = true;
+        lastVoiceActivityAtRef.current = now;
+      }
       return;
+    }
+    if (
+      !speechDetectedRef.current &&
+      voiceActivityWindowStartedAtRef.current &&
+      now - voiceActivityWindowStartedAtRef.current > VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS
+    ) {
+      voiceActivityFramesRef.current = 0;
+      voiceActivityWindowStartedAtRef.current = 0;
     }
     if (shouldStopVoiceRecordingForSilence(
       meter,
