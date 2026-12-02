@@ -60,7 +60,7 @@ import { createStreamChunkBuffer } from '@/lib/assistant/streamChunkBuffer';
 import { createChatLatencyTracker } from '@/lib/assistant/chatLatencyMetrics';
 import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryContext';
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
-import { readVisibleScreenText, setFloatingAssistantStatus, subscribeToFloatingAssistantStop } from '@/lib/assistant/jarvis';
+import { readVisibleScreenText, setFloatingAssistantStatus, startFloatingAssistant, subscribeToFloatingAssistantStop } from '@/lib/assistant/jarvis';
 import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
 import {
   shouldAutoSubmitVoiceTranscript,
@@ -120,6 +120,7 @@ export default function ChatScreen() {
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | 'live' | null>(null);
+  const [voiceStandbyOffline, setVoiceStandbyOffline] = useState(false);
   const voiceMode = settings.autoSpeakReplies;
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [wakeDetected, setWakeDetected] = useState(false);
@@ -325,6 +326,7 @@ export default function ChatScreen() {
   const setVoiceSession = useCallback((mode: 'wake' | 'manual' | 'live' | null) => {
     voiceSessionModeRef.current = mode;
     setVoiceSessionMode(mode);
+    if (mode !== null) setVoiceStandbyOffline(false);
     voiceSessionActiveRef.current = mode !== null;
     clearWakeFollowupTimer();
   }, [clearWakeFollowupTimer]);
@@ -925,6 +927,7 @@ export default function ChatScreen() {
 
   const stopActiveVoiceSession = useCallback(async () => {
     setVoiceSession(null);
+    setVoiceStandbyOffline(true);
     voiceSessionActiveRef.current = false;
     if (busy) suppressAutoSpeakForNextReplyRef.current = true;
     stopSpeaking();
@@ -988,6 +991,9 @@ export default function ChatScreen() {
       wakeHandoffRef.current = true;
       setVoiceSession('wake');
       setWakeDetected(true);
+      if (settings.floatingAssistantEnabled) {
+        void startFloatingAssistant().catch(() => undefined);
+      }
       void stopOfflineWakeWord().finally(() => {
         if (active) void toggleVoiceRef.current();
         setTimeout(() => { wakeHandoffRef.current = false; }, 1800);
@@ -1014,7 +1020,7 @@ export default function ChatScreen() {
       statusSubscription.remove();
       void stopOfflineWakeWord().catch(() => undefined);
     };
-  }, [ensureVoiceMicrophonePermission, settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
+  }, [ensureVoiceMicrophonePermission, settings.floatingAssistantEnabled, settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
 
   const captureCurrentScreen = useCallback(async () => {
     try {
@@ -1173,6 +1179,7 @@ export default function ChatScreen() {
   };
 
   const getStatusText = () => {
+    if (voiceStandbyOffline) return 'Badboy AI Offline';
     if (transcribing) return 'কথা লেখা হচ্ছে…';
     if (listening) return wakeDetected ? 'Hey Badboy সনাক্ত হয়েছে!' : 'শুনছি…';
     if (speakingMessageId) return 'Badboy বলছে…';
@@ -1189,7 +1196,9 @@ export default function ChatScreen() {
     return colors.secondaryForeground;
   };
 
-  const floatingVoiceStatus = transcribing
+  const floatingVoiceStatus = voiceStandbyOffline
+    ? 'Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’।’
+    : transcribing
     ? 'কথা লেখা হচ্ছে…'
     : listening
       ? 'শুনছি…'
