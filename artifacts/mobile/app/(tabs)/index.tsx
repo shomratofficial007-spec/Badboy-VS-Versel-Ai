@@ -45,8 +45,6 @@ import {
   speak,
   stopSpeaking,
   shouldStopVoiceRecordingForSilence,
-  shouldConfirmVoiceActivity,
-  VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS,
   toggleQuickVoiceLanguage,
   updateVoiceRecordingLifecycle,
   VOICE_SILENCE_THRESHOLD_DBFS,
