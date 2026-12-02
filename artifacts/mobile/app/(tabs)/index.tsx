@@ -55,6 +55,7 @@ import type { ChatMessage } from '@/lib/assistant/types';
 import { useColors } from '@/hooks/useColors';
 import { isNearLatestMessageList } from '@/lib/assistant/chatHistoryScroll';
 import { getComposerPrimaryAction } from '@/lib/assistant/composerActions';
+import { dismissKeyboardOnBack } from '@/lib/assistant/keyboardBehavior';
 import { getOfflineWakeWordStatus, startOfflineWakeWord, stopOfflineWakeWord, subscribeToWakeWord, subscribeToWakeWordStatus } from '@/lib/assistant/wakeWord';
 import { getActiveCustomSkillContext } from '@/lib/assistant/skillStorage';
 import { loadEnabledPluginIds } from '@/lib/assistant/pluginStorage';
@@ -139,11 +140,9 @@ export default function ChatScreen() {
     const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
       keyboardVisibleRef.current = false;
     });
-    const backSubscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!keyboardVisibleRef.current) return false;
-      Keyboard.dismiss();
-      return true;
-    });
+    const backSubscription = BackHandler.addEventListener('hardwareBackPress', () =>
+      dismissKeyboardOnBack(keyboardVisibleRef.current, () => Keyboard.dismiss()),
+    );
     return () => {
       showSubscription.remove();
       hideSubscription.remove();
