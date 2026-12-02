@@ -1156,15 +1156,17 @@ export default function ChatScreen() {
 
   const getStatusText = () => {
     if (transcribing) return 'কথা লেখা হচ্ছে…';
-    if (listening) return wakeDetected ? 'Oi Badboy সনাক্ত হয়েছে!' : 'কথা বলুন…';
+    if (listening) return wakeDetected ? 'Hey Badboy সনাক্ত হয়েছে!' : 'শুনছি…';
+    if (speakingMessageId) return 'Badboy বলছে…';
     if (busy) return 'Badboy ভাবছে…';
+    if (voiceSessionMode === 'wake') return 'লাইভ ভয়েস চালু · কথা বলুন';
     if (!settings.onlineAI) return 'অফলাইন মোড';
     return 'Badboy প্রস্তুত';
   };
 
   const getStatusColor = () => {
-    if (listening || transcribing) return colors.primary;
-    if (busy) return '#f59e0b';
+    if (listening || transcribing || speakingMessageId) return colors.primary;
+    if (busy || voiceSessionMode === 'wake') return '#f59e0b';
     if (!settings.onlineAI) return colors.destructive;
     return colors.secondaryForeground;
   };
