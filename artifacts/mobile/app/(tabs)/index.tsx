@@ -60,7 +60,7 @@ import { createStreamChunkBuffer } from '@/lib/assistant/streamChunkBuffer';
 import { createChatLatencyTracker } from '@/lib/assistant/chatLatencyMetrics';
 import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryContext';
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
-import { readVisibleScreenText, setFloatingAssistantStatus, startFloatingAssistant, subscribeToFloatingAssistantStop } from '@/lib/assistant/jarvis';
+import { readVisibleScreenText, setFloatingAssistantStatus, showFloatingAssistant, subscribeToFloatingAssistantStop } from '@/lib/assistant/jarvis';
 import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
 import {
   shouldAutoSubmitVoiceTranscript,
@@ -992,7 +992,7 @@ export default function ChatScreen() {
       setVoiceSession('wake');
       setWakeDetected(true);
       if (settings.floatingAssistantEnabled) {
-        void startFloatingAssistant().catch(() => undefined);
+        void showFloatingAssistant().catch(() => undefined);
       }
       void stopOfflineWakeWord().finally(() => {
         if (active) void toggleVoiceRef.current();
