@@ -4,8 +4,12 @@
  * short-lived, single-use approval issued after an explicit Owner confirmation.
  */
 import { consumeIntegrationApproval, issueIntegrationApproval, type ApprovalDatabase, type IntegrationProvider } from "./integrationApprovals.ts";
-export interface IntegrationEnv {
+import { omniSearch, type OmniSearchEnv, type OmniSearchType } from "./omniSearch.ts";
+export interface IntegrationEnv extends OmniSearchEnv {
   TAVILY_API_KEY?: string;
+  SERPER_API_KEY?: string;
+  NETLAS_API_KEY?: string;
+  BREACH_DIRECTORY_API_KEY?: string;
   HOME_ASSISTANT_URL?: string;
   HOME_ASSISTANT_TOKEN?: string;
   SLACK_BOT_TOKEN?: string;
@@ -72,7 +76,16 @@ async function fetchWithTimeout(fetcher: Fetcher, input: RequestInfo | URL, init
 
 export function getIntegrationStatus(env: IntegrationEnv) {
   return {
-    research: { configured: Boolean(env.TAVILY_API_KEY?.trim()), mode: "read_only" },
+    research: { configured: Boolean(env.TAVILY_API_KEY?.trim() || env.SERPER_API_KEY?.trim()), mode: "read_only" },
+    omniSearch: {
+      configured: true,
+      tavilyConfigured: Boolean(env.TAVILY_API_KEY?.trim()),
+      serperConfigured: Boolean(env.SERPER_API_KEY?.trim()),
+      netlasConfigured: Boolean(env.NETLAS_API_KEY?.trim()),
+      breachDirectoryConfigured: Boolean(env.BREACH_DIRECTORY_API_KEY?.trim()),
+      freeOsintAvailable: true,
+      mode: "read_only",
+    },
     homeAssistant: {
       configured: Boolean(configuredUrl(env.HOME_ASSISTANT_URL) && env.HOME_ASSISTANT_TOKEN?.trim()),
       mode: "read_write_with_owner_approval",
@@ -147,6 +160,26 @@ export async function handleIntegrationRequest(
     } catch {
       return json({ code: "RESEARCH_UNAVAILABLE", error: "Web research request timed out or could not reach the provider." }, 502);
     }
+  }
+
+  if (pathname === "/api/research/omni" && request.method === "POST") {
+    const body = await readJson(request);
+    if (body instanceof Response) return body;
+    if (Object.keys(body).some((key) => key !== "query" && key !== "type")) {
+      return json({ code: "INVALID_OMNI_REQUEST", error: "Unsupported omniSearch request fields." }, 400);
+    }
+    if (typeof body.query !== "string" || !body.query.trim() || body.query.length > 500) {
+      return json({ code: "INVALID_OMNI_QUERY", error: "query must contain 1–500 characters." }, 400);
+    }
+    const rawType = body.type === undefined ? "auto" : body.type;
+    if (typeof rawType !== "string" || !["auto", "web", "ip", "domain", "email"].includes(rawType)) {
+      return json({ code: "INVALID_OMNI_TYPE", error: "type must be one of auto, web, ip, domain, or email." }, 400);
+    }
+    const result = await omniSearch(body.query.trim(), rawType as OmniSearchType, env, fetcher);
+    if (result.ok) return json(result, 200);
+    const code = result.error.code;
+    const status = code.endsWith("_NOT_CONFIGURED") ? 503 : code.startsWith("INVALID_") ? 400 : 502;
+    return json({ ...result, code, error: result.error.message }, status);
   }
 
   if (pathname === "/api/integrations/home-assistant/states" && request.method === "GET") {

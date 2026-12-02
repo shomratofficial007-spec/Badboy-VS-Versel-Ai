@@ -1053,3 +1053,24 @@ test('getHomeAssistantStates surfaces backend errors and malformed state lists',
   fetchHandler = async () => jsonResponse({ states: null });
   await assert.rejects(getHomeAssistantStates(), /invalid state list/);
 });
+
+test('isToolIntentMessage activates tool mode for OSINT, IP, domain, and email leak queries while keeping plain chat single-pass', async () => {
+  const { isToolIntentMessage, searchOmni } = await apiPromise;
+  assert.equal(isToolIntentMessage('হ্যালো কেমন আছো?'), false);
+  assert.equal(isToolIntentMessage('check 8.8.8.8'), true);
+  assert.equal(isToolIntentMessage('is alice@example.com leaked?'), true);
+  assert.equal(isToolIntentMessage('example.com এর domain info ও subdomain দেখাও'), true);
+
+  let sentUrl = '';
+  let sentBody: unknown;
+  fetchHandler = async (input, init) => {
+    sentUrl = String(input);
+    assert.equal(authFrom(init), 'Bearer owner-token-test');
+    sentBody = JSON.parse(String(init.body));
+    return jsonResponse({ ok: true, detectedType: 'ip', data: { ip: '8.8.8.8', ports: [53, 443] } });
+  };
+  const result = await searchOmni('8.8.8.8', 'auto');
+  assert.equal(sentUrl, 'https://worker.example/api/research/omni');
+  assert.deepEqual(sentBody, { query: '8.8.8.8', type: 'auto' });
+  assert.equal(result.ok, true);
+});

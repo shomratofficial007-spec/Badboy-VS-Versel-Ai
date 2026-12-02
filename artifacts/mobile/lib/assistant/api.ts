@@ -414,6 +414,17 @@ async function executeLocalAgentTool(name: string, rawArguments: string): Promis
       if (typeof args.query !== 'string' || !args.query.trim() || args.query.length > 500) throw new Error('web_research requires a query containing 1–500 characters.');
       return { ok: true, result: await searchWebResearch(args.query.trim()) };
     }
+    if (name === 'omni_search') {
+      requireExactKeys(args, ['query', 'type']);
+      if (typeof args.query !== 'string' || !args.query.trim() || args.query.length > 500) {
+        throw new Error('omni_search requires a query containing 1–500 characters.');
+      }
+      if (args.type !== undefined && (typeof args.type !== 'string' || !['auto', 'web', 'ip', 'domain', 'email'].includes(args.type))) {
+        throw new Error('omni_search type must be one of auto, web, ip, domain, or email.');
+      }
+      const searchType = typeof args.type === 'string' ? args.type as OmniSearchType : 'auto';
+      return { ok: true, result: await searchOmni(args.query.trim(), searchType) };
+    }
     if (name === 'home_assistant_states') {
       requireExactKeys(args, []);
       return { ok: true, result: await getHomeAssistantStates() };
@@ -580,16 +591,22 @@ const TOOL_INTENT_PHRASES = [
   'current price', 'market', 'stock', 'crypto', 'forex', 'weather', 'calendar',
   'events', 'schedule', 'discord', 'slack', 'home assistant', 'calculate',
   'compute', 'count words', 'current time', 'what time is it',
+  'osint', 'ip lookup', 'ip info', 'ip details', 'domain info', 'subdomain',
+  'threat intel', 'data breach', 'email leak', 'leaked', 'breach', 'open ports',
+  'vulnerabilities', 'cve', 'whois',
   'খুঁজে', 'সার্চ', 'সর্বশেষ', 'আজকের খবর', 'আবহাওয়া', 'আবহাওয়া', 'ওয়েদার',
   'ক্যালেন্ডার', 'ইভেন্ট', 'ডিসকর্ড', 'স্ল্যাক', 'হোম অ্যাসিস্ট্যান্ট',
   'হিসাব', 'গণনা', 'বর্তমান সময়', 'এখন কয়টা', 'কয়টা বাজে', 'বাজারদর',
   'শেয়ার', 'শেয়ার', 'ক্রিপ্টো', 'দাম কত',
+  'আইপি', 'ডোমেইন', 'সাবডোমেইন', 'লিক', 'ব্রিচ', 'পোর্ট',
 ] as const;
 
 export function isToolIntentMessage(message: string): boolean {
   const normalized = message.toLocaleLowerCase();
   return TOOL_INTENT_PHRASES.some((phrase) => normalized.includes(phrase)) ||
-    /\d+(?:\.\d+)?\s*[+*/%-]\s*\d+(?:\.\d+)?/.test(message);
+    /\d+(?:\.\d+)?\s*[+*/%-]\s*\d+(?:\.\d+)?/.test(message) ||
+    /\b(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}\b/.test(message) ||
+    /[^\s@]+@[^\s@.]+\.[^\s@.]+/.test(message);
 }
 
 export async function streamAgenticReply(
@@ -1049,6 +1066,33 @@ export async function searchWebResearch(query: string): Promise<WebResearchResul
     sourceCount: Math.min(5, result.results.length),
     retrievedAt: typeof result.retrievedAt === 'string' ? result.retrievedAt : new Date().toISOString(),
   };
+}
+
+export type OmniSearchType = 'auto' | 'web' | 'ip' | 'domain' | 'email';
+
+/** Search live web info, IP/domain OSINT, or email leaks through the Worker omniSearch route. */
+export async function searchOmni(query: string, type: OmniSearchType = 'auto'): Promise<Record<string, unknown>> {
+  const cleanQuery = query.trim().slice(0, 500);
+  if (!cleanQuery) throw new Error('Omni search query is required.');
+  const response = await expoFetch(apiUrl('/research/omni'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: await ownerAuthorizationHeader(),
+    },
+    body: JSON.stringify({ query: cleanQuery, type }),
+  });
+  const body = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) {
+    const message = typeof body.error === 'string'
+      ? body.error
+      : body.error && typeof body.error === 'object' && typeof (body.error as { message?: unknown }).message === 'string'
+        ? (body.error as { message: string }).message
+        : `Omni search failed (HTTP ${response.status}).`;
+    throw new Error(message);
+  }
+  return body;
 }
 
 export interface IntegrationProviderStatus {

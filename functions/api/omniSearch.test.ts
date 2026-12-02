@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { detectOmniSearchType, omniSearch } from "./omniSearch.ts";
+
+test("detectOmniSearchType identifies email, IP, domain, and general web queries", () => {
+  assert.deepEqual(detectOmniSearchType("User@Example.COM"), {
+    ok: true,
+    detectedType: "email",
+    normalizedQuery: "user@example.com",
+  });
+  assert.deepEqual(detectOmniSearchType("8.8.8.8"), {
+    ok: true,
+    detectedType: "ip",
+    normalizedQuery: "8.8.8.8",
+  });
+  assert.deepEqual(detectOmniSearchType("2001:4860:4860::8888"), {
+    ok: true,
+    detectedType: "ip",
+    normalizedQuery: "2001:4860:4860::8888",
+  });
+  assert.deepEqual(detectOmniSearchType("Sub.Example.COM"), {
+    ok: true,
+    detectedType: "domain",
+    normalizedQuery: "sub.example.com",
+  });
+  assert.deepEqual(detectOmniSearchType("latest Cloudflare Workers release"), {
+    ok: true,
+    detectedType: "web",
+    normalizedQuery: "latest Cloudflare Workers release",
+  });
+
+  assert.equal(detectOmniSearchType("not-an-ip", "ip").ok, false);
+  assert.equal(detectOmniSearchType("not-an-email", "email").ok, false);
+  assert.equal(detectOmniSearchType("not a domain", "domain").ok, false);
+  assert.equal(detectOmniSearchType("   ", "auto").ok, false);
+});
+
+test("omniSearch uses Tavily primarily and falls back to Serper.dev when Tavily fails", async () => {
+  const calls: string[] = [];
+  const primaryFetch: typeof fetch = async (input, init) => {
+    calls.push(String(input));
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    assert.equal(body.api_key, "tavily-secret");
+    return Response.json({
+      answer: "Primary answer",
+      results: [
+        { title: "HTTPS Result", url: "https://developers.cloudflare.com/workers/", content: "Docs", score: 0.9 },
+        { title: "Insecure Result", url: "http://insecure.example/", content: "Filtered", score: 0.5 },
+      ],
+    });
+  };
+  const primary = await omniSearch("Cloudflare Workers news", "auto", {
+    TAVILY_API_KEY: "tavily-secret",
+    SERPER_API_KEY: "serper-secret",
+  }, primaryFetch);
+  assert.equal(primary.ok, true);
+  if (primary.ok && primary.detectedType === "web") {
+    assert.equal(primary.fallbackUsed, false);
+    assert.deepEqual(primary.sourcesUsed, ["tavily"]);
+    assert.equal(primary.data.provider, "tavily");
+    assert.equal(primary.data.results.length, 1);
+    assert.equal(primary.data.results[0].url, "https://developers.cloudflare.com/workers/");
+  }
+
+  const fallbackCalls: string[] = [];
+  const fallbackFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    fallbackCalls.push(url);
+    if (url === "https://api.tavily.com/search") {
+      return new Response("Rate limit", { status: 429 });
+    }
+    assert.equal(url, "https://google.serper.dev/search");
+    assert.equal(new Headers(init?.headers).get("X-API-KEY"), "serper-secret");
+    return Response.json({
+      answerBox: { answer: "Fallback answer" },
+      organic: [
+        { title: "Serper Source", link: "https://example.org/news", snippet: "Fallback snippet" },
+        { title: "HTTP Source", link: "http://example.org/bad", snippet: "Should filter" },
+      ],
+    });
+  };
+  const fallback = await omniSearch("Cloudflare Workers news", "web", {
+    TAVILY_API_KEY: "tavily-secret",
+    SERPER_API_KEY: "serper-secret",
+  }, fallbackFetch);
+  assert.equal(fallback.ok, true);
+  assert.deepEqual(fallbackCalls, ["https://api.tavily.com/search", "https://google.serper.dev/search"]);
+  if (fallback.ok && fallback.detectedType === "web") {
+    assert.equal(fallback.fallbackUsed, true);
+    assert.deepEqual(fallback.sourcesUsed, ["serper"]);
+    assert.equal(fallback.data.provider, "serper");
+    assert.equal(fallback.data.answer, "Fallback answer");
+    assert.equal(fallback.data.results.length, 1);
+  }
+});
+
+test("omniSearch routes IP queries to InternetDB and falls back to Netlas on error", async () => {
+  const internetDbFetch: typeof fetch = async (input) => {
+    assert.equal(String(input), "https://internetdb.shodan.io/1.1.1.1");
+    return Response.json({
+      ip: "1.1.1.1",
+      ports: [53, 80, 443],
+      hostnames: ["one.one.one.one"],
+      cpes: ["cpe:/a:cloudflare:dns"],
+      vulns: ["CVE-2024-0001"],
+      tags: ["cdn"],
+    });
+  };
+  const ipResult = await omniSearch("1.1.1.1", "auto", {}, internetDbFetch);
+  assert.equal(ipResult.ok, true);
+  if (ipResult.ok && ipResult.detectedType === "ip") {
+    assert.equal(ipResult.fallbackUsed, false);
+    assert.deepEqual(ipResult.sourcesUsed, ["internetdb"]);
+    assert.deepEqual(ipResult.data.ports, [53, 80, 443]);
+    assert.deepEqual(ipResult.data.vulns, ["CVE-2024-0001"]);
+  }
+
+  const netlasFallbackFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.startsWith("https://internetdb.shodan.io/")) {
+      return new Response("Upstream error", { status: 502 });
+    }
+    assert.equal(url, "https://app.netlas.io/api/host/8.8.8.8/");
+    assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer netlas-secret");
+    return Response.json({
+      ports: [53, 443],
+      domains: ["dns.google"],
+      whois: { isp: "Google LLC", country: "US", org: "Google" },
+    });
+  };
+  const fallbackIp = await omniSearch("8.8.8.8", "auto", { NETLAS_API_KEY: "netlas-secret" }, netlasFallbackFetch);
+  assert.equal(fallbackIp.ok, true);
+  if (fallbackIp.ok && fallbackIp.detectedType === "ip") {
+    assert.equal(fallbackIp.fallbackUsed, true);
+    assert.deepEqual(fallbackIp.sourcesUsed, ["netlas"]);
+    assert.deepEqual(fallbackIp.data.ports, [53, 443]);
+    assert.equal(fallbackIp.data.netlas?.isp, "Google LLC");
+  }
+});
+
+test("omniSearch queries crt.sh and AlienVault OTX for domains with Netlas fallback", async () => {
+  const domainFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url === "https://crt.sh/?q=example.com&output=json") {
+      return Response.json([
+        { name_value: "*.api.example.com\nwww.example.com" },
+        { name_value: "www.example.com\nother.org" },
+      ]);
+    }
+    if (url === "https://otx.alienvault.com/api/v1/indicators/domain/example.com/general") {
+      return Response.json({
+        alexa: "https://alexa.com/siteinfo/example.com",
+        pulse_info: {
+          count: 1,
+          pulses: [{
+            id: "pulse-1",
+            name: "Example Threat Pulse",
+            description: "Tracked domain activity",
+            tags: ["phishing"],
+            adversary: "ActorX",
+            malware_families: ["MalwareY"],
+            created: "2026-01-01T00:00:00",
+          }],
+        },
+      });
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+  const result = await omniSearch("example.com", "auto", {}, domainFetch);
+  assert.equal(result.ok, true);
+  if (result.ok && result.detectedType === "domain") {
+    assert.deepEqual(result.sourcesUsed, ["crt.sh", "alienvault_otx"]);
+    assert.equal(result.fallbackUsed, false);
+    assert.deepEqual(result.data.subdomains, ["api.example.com", "www.example.com"]);
+    assert.equal(result.data.totalCertificates, 2);
+    assert.equal(result.data.threatIntel?.pulseCount, 1);
+    assert.equal(result.data.threatIntel?.pulses[0].adversary, "ActorX");
+  }
+
+  const netlasDomainFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes("crt.sh") || url.includes("otx.alienvault.com")) {
+      return new Response("Unavailable", { status: 503 });
+    }
+    assert.equal(url, "https://app.netlas.io/api/host/example.com/");
+    assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer netlas-secret");
+    return Response.json({ ports: [80, 443], domains: ["example.com"] });
+  };
+  const fallbackDomain = await omniSearch("example.com", "domain", { NETLAS_API_KEY: "netlas-secret" }, netlasDomainFetch);
+  assert.equal(fallbackDomain.ok, true);
+  if (fallbackDomain.ok && fallbackDomain.detectedType === "domain") {
+    assert.equal(fallbackDomain.fallbackUsed, true);
+    assert.deepEqual(fallbackDomain.sourcesUsed, ["netlas"]);
+    assert.deepEqual(fallbackDomain.data.netlas?.ports, [80, 443]);
+  }
+});
+
+test("omniSearch checks BreachDirectory for email leaks without exposing plaintext passwords or secrets", async () => {
+  const missingKey = await omniSearch("alice@example.com", "auto", {});
+  assert.equal(missingKey.ok, false);
+  if (!missingKey.ok) {
+    assert.equal(missingKey.error.code, "LEAK_CHECK_NOT_CONFIGURED");
+  }
+
+  const leakFetch: typeof fetch = async (input, init) => {
+    assert.equal(String(input), "https://breachdirectory.p.rapidapi.com/?func=auto&term=alice%40example.com");
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("X-RapidAPI-Key"), "rapid-secret-key");
+    assert.equal(headers.get("X-RapidAPI-Host"), "breachdirectory.p.rapidapi.com");
+    return Response.json({
+      success: true,
+      found: 1,
+      result: [{
+        sources: ["ExampleBreach"],
+        password: "super-sensitive-plaintext-pw",
+        sha1: "5baa61e4c9b93f3f0682250b6cf8331b7ee68fd8",
+      }],
+    });
+  };
+  const result = await omniSearch("alice@example.com", "auto", {
+    BREACH_DIRECTORY_API_KEY: "rapid-secret-key",
+  }, leakFetch);
+  assert.equal(result.ok, true);
+  const serialized = JSON.stringify(result);
+  assert.equal(serialized.includes("rapid-secret-key"), false);
+  assert.equal(serialized.includes("super-sensitive-plaintext-pw"), false);
+  if (result.ok && result.detectedType === "email") {
+    assert.equal(result.data.found, 1);
+    assert.deepEqual(result.data.breachedSources, ["ExampleBreach"]);
+    assert.deepEqual(result.data.entries, [{
+      sources: ["ExampleBreach"],
+      hasPassword: true,
+      hasHash: true,
+    }]);
+  }
+});

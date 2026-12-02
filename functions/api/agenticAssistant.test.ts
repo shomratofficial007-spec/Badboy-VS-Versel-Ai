@@ -757,3 +757,63 @@ test("agentic tools can read bounded Discord history and Google Calendar events"
     globalThis.fetch = originalFetch;
   }
 });
+
+test("agentic executor can invoke omni_search for OSINT/web fallback and respects plugin gating", async () => {
+  const upstreamCalls: string[] = [];
+  let modelCalls = 0;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.startsWith("https://internetdb.shodan.io/")) {
+      upstreamCalls.push(url);
+      return Response.json({ ip: "1.1.1.1", ports: [53, 443], hostnames: ["one.one.one.one"], vulns: [] });
+    }
+    const payload = JSON.parse(String(init?.body)) as {
+      stream: boolean;
+      tools?: Array<{ function?: { name?: string } }>;
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    if (payload.stream) return finalStream();
+    modelCalls += 1;
+    if (modelCalls === 1) {
+      assert.ok(payload.tools?.some((tool) => tool.function?.name === "omni_search"));
+      return completion("", [{
+        id: "omni-1",
+        function: { name: "omni_search", arguments: JSON.stringify({ query: "1.1.1.1" }) },
+      }]);
+    }
+    const toolMessage = payload.messages.find((item) => item.role === "tool");
+    const parsed = JSON.parse(String(toolMessage?.content)) as { detectedType?: string; data?: { ports?: number[] } };
+    assert.equal(parsed.detectedType, "ip");
+    assert.deepEqual(parsed.data?.ports, [53, 443]);
+    return completion("IP 1.1.1.1-এর পোর্ট ৫৩ ও ৪৪৩ খোলা আছে।");
+  };
+  try {
+    const response = await handleAgenticAssistantRequest(
+      agentRequest({ message: "1.1.1.1 IP details দেখাও", mode: "tools" }),
+      { OPENROUTER_API_KEY: "server-openrouter-key" },
+    );
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /চূড়ান্ত/);
+    assert.deepEqual(upstreamCalls, ["https://internetdb.shodan.io/1.1.1.1"]);
+
+    let disabledSawOmni = true;
+    globalThis.fetch = async (_input, init) => {
+      const payload = JSON.parse(String(init?.body)) as {
+        stream: boolean;
+        tools?: Array<{ function?: { name?: string } }>;
+      };
+      if (payload.stream) return finalStream();
+      disabledSawOmni = Boolean(payload.tools?.some((tool) => tool.function?.name === "omni_search"));
+      return completion("Plugin disabled.");
+    };
+    const disabled = await handleAgenticAssistantRequest(
+      agentRequest({ message: "1.1.1.1", mode: "tools", enabledPlugins: [] }),
+      { OPENROUTER_API_KEY: "server-openrouter-key" },
+    );
+    assert.equal(disabled.status, 200);
+    await disabled.text();
+    assert.equal(disabledSawOmni, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

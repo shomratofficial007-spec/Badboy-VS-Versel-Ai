@@ -259,3 +259,36 @@ test("Google Calendar fails closed without a configured server token", async () 
   );
   assert.equal(response.status, 503);
 });
+
+test("omniSearch endpoint validates payloads and routes IP OSINT without leaking secrets", async () => {
+  const invalid = await handleIntegrationRequest(
+    new Request("https://badboy.test/api/research/omni", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "8.8.8.8", type: "invalid" }),
+    }),
+    "/api/research/omni",
+    {},
+  );
+  assert.equal(invalid.status, 400);
+
+  const fakeFetch: typeof fetch = async (input) => {
+    assert.equal(String(input), "https://internetdb.shodan.io/8.8.8.8");
+    return Response.json({ ip: "8.8.8.8", ports: [53, 443], hostnames: ["dns.google"], vulns: [] });
+  };
+  const valid = await handleIntegrationRequest(
+    new Request("https://badboy.test/api/research/omni", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "8.8.8.8" }),
+    }),
+    "/api/research/omni",
+    { SERPER_API_KEY: "secret-serper", BREACH_DIRECTORY_API_KEY: "secret-breach" },
+    fakeFetch,
+  );
+  assert.equal(valid.status, 200);
+  const body = await valid.json() as { ok: boolean; detectedType: string; data: { ports: number[] } };
+  assert.equal(body.ok, true);
+  assert.equal(body.detectedType, "ip");
+  assert.deepEqual(body.data.ports, [53, 443]);
+});

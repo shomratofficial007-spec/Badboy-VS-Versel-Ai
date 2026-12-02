@@ -30,6 +30,9 @@ interface Env {
   BADBOY_OWNER_TOKEN?: string;
   AGENT_DB?: D1Database;
   TAVILY_API_KEY?: string;
+  SERPER_API_KEY?: string;
+  NETLAS_API_KEY?: string;
+  BREACH_DIRECTORY_API_KEY?: string;
   HOME_ASSISTANT_URL?: string;
   HOME_ASSISTANT_TOKEN?: string;
   SLACK_BOT_TOKEN?: string;
@@ -1381,7 +1384,7 @@ export async function handleApiRequest(request: Request, env: Env): Promise<Resp
     return jsonResponse({ error: "Endpoint not found." }, 404);
   }
 
-  if (pathname.startsWith("/api/integrations/") || pathname === "/api/research/search") {
+  if (pathname.startsWith("/api/integrations/") || pathname === "/api/research/search" || pathname === "/api/research/omni") {
     // Pass only the identity established by authenticatePersonalOwner and the
     // server-side D1 binding; request payloads never choose an approval owner.
     return handleIntegrationRequest(
