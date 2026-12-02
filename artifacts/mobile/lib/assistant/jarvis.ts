@@ -6,6 +6,7 @@ type NativeJarvisModule = {
   openOverlayPermissionSettings(): Promise<boolean>;
   startFloatingAssistant(): Promise<boolean>;
   ensureFloatingAssistant(): Promise<boolean>;
+  showFloatingAssistant(): Promise<boolean>;
   stopFloatingAssistant(): Promise<boolean>;
   hideFloatingAssistant(): Promise<boolean>;
   setFloatingAssistantStatus(status: string): Promise<boolean>;
@@ -40,6 +41,15 @@ export async function startFloatingAssistant(): Promise<void> {
   }
   const started = await nativeModule().startFloatingAssistant();
   if (!started) throw new Error('Android could not start the Jarvis floating assistant service.');
+}
+
+/** Restore the compact widget after a wake-word activation without restarting its running service. */
+export async function showFloatingAssistant(): Promise<void> {
+  if (!canDrawFloatingAssistant()) {
+    throw new Error('প্রথমে Android Settings থেকে Display over other apps permission দিন।');
+  }
+  const shown = await nativeModule().showFloatingAssistant();
+  if (!shown) throw new Error('Android could not restore the Jarvis floating assistant widget.');
 }
 
 /** Restore the service without overriding a user's explicit hide-widget choice. */
