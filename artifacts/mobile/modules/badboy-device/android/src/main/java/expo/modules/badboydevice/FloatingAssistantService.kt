@@ -258,30 +258,36 @@ class FloatingAssistantService : Service() {
   private var currentStatus: String = "Badboy প্রস্তুত"
 
   private fun updateStatus(status: String) {
-    currentStatus = status.take(48).ifBlank { "Badboy প্রস্তুত" }
-    statusLabel?.text = currentStatus
-    val active = currentStatus.contains("শুনছি") ||
+    currentStatus = status.take(120).ifBlank { "Badboy প্রস্তুত" }
+    statusLabel?.text = currentStatus.take(48)
+    val active = !currentStatus.contains("Offline", ignoreCase = true) && (
+      currentStatus.contains("শুনছি") ||
       currentStatus.contains("বলছে") ||
       currentStatus.contains("ভাবছে") ||
       currentStatus.contains("লাইভ")
+    )
     val logo = logoView
-    if (logo == null) return
-    if (active && logoAnimator?.isRunning != true) {
-      logoAnimator?.cancel()
-      logoAnimator = ObjectAnimator.ofPropertyValuesHolder(
-        logo,
-        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.12f, 1f),
-        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.12f, 1f),
-      ).apply {
-        duration = 760
-        repeatCount = ValueAnimator.INFINITE
-        start()
+    if (logo != null) {
+      if (active && logoAnimator?.isRunning != true) {
+        logoAnimator?.cancel()
+        logoAnimator = ObjectAnimator.ofPropertyValuesHolder(
+          logo,
+          android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.12f, 1f),
+          android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.12f, 1f),
+        ).apply {
+          duration = 760
+          repeatCount = ValueAnimator.INFINITE
+          start()
+        }
+      } else if (!active) {
+        logoAnimator?.cancel()
+        logoAnimator = null
+        logo.scaleX = 1f
+        logo.scaleY = 1f
       }
-    } else if (!active) {
-      logoAnimator?.cancel()
-      logoAnimator = null
-      logo.scaleX = 1f
-      logo.scaleY = 1f
+    }
+    runCatching {
+      getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
     }
   }
 
@@ -320,17 +326,7 @@ class FloatingAssistantService : Service() {
     }
   }
 
-  private fun startForegroundCompat() {
-    val channelId = "badboy_jarvis_floating"
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      val channel = NotificationChannel(
-        channelId,
-        "Badboy AI floating assistant",
-        NotificationManager.IMPORTANCE_LOW,
-      )
-      getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-    }
-
+  private fun buildNotification(channelId: String = "badboy_jarvis_floating"): Notification {
     val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
     val contentIntent = launchIntent?.let {
       it.data = Uri.parse("badboyai://jarvis")
@@ -342,18 +338,32 @@ class FloatingAssistantService : Service() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
     }
-
-    val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       Notification.Builder(this, channelId)
     } else {
       @Suppress("DEPRECATION")
       Notification.Builder(this)
-    }.setContentTitle("Badboy AI")
-      .setContentText("Badboy AI is running. The widget can be moved, hidden, or used to stop voice.")
+    }
+    return builder.setContentTitle("Badboy AI")
+      .setContentText(currentStatus)
       .setSmallIcon(android.R.drawable.ic_dialog_info)
       .setContentIntent(contentIntent)
       .setOngoing(true)
       .build()
+  }
+
+  private fun startForegroundCompat() {
+    val channelId = "badboy_jarvis_floating"
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val channel = NotificationChannel(
+        channelId,
+        "Badboy AI floating assistant",
+        NotificationManager.IMPORTANCE_LOW,
+      )
+      getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    val notification = buildNotification(channelId)
 
     if (Build.VERSION.SDK_INT >= 34) {
       startForeground(
