@@ -455,6 +455,10 @@ export default function ChatScreen() {
               return;
             }
             voiceTranscriptSubmittedRef.current = true;
+            // Release the continuous recognizer before chat/TTS processing. The
+            // sendMessage lifecycle starts a fresh live capture after the reply,
+            // preventing overlapping recognizers and assistant-audio feedback.
+            if (activeMode === 'live') stopDictationRef.current?.();
             void sendMessageRef.current(cleanTranscript).then((sent) => {
               if (sent) return;
               voiceTranscriptSubmittedRef.current = false;
