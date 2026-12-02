@@ -68,6 +68,7 @@ import {
   shouldAutoSubmitVoiceTranscript,
   shouldContinueVoiceConversation,
   shouldContinueVoiceSession,
+  shouldSpeakAssistantReply,
   shouldExpireWakeWordFollowup,
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
@@ -123,7 +124,6 @@ export default function ChatScreen() {
   const [transcribing, setTranscribing] = useState(false);
   const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | 'live' | null>(null);
   const [voiceStandbyOffline, setVoiceStandbyOffline] = useState(false);
-  const voiceMode = settings.autoSpeakReplies;
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [wakeDetected, setWakeDetected] = useState(false);
   const [selectedLang, setSelectedLang] = useState<string>(settings.voiceLanguage);
@@ -239,7 +239,7 @@ export default function ChatScreen() {
   }, [listening, audioRecorderState.metering, barAnim1, barAnim2, barAnim3, barAnim4, corePulse]);
 
   const speakVoiceReply = useCallback(async (text: string) => {
-    if (!settings.voiceOutputEnabled || !voiceSessionActiveRef.current || !text.trim()) return;
+    if (!shouldSpeakAssistantReply(voiceSessionActiveRef.current, settings.voiceOutputEnabled) || !text.trim()) return;
     await new Promise<void>((resolve) => {
       const started = speak(text, selectedLang, {
         onDone: () => resolve(),
@@ -671,23 +671,10 @@ export default function ChatScreen() {
         if (activeMode && !voiceTurnFinalizingRef.current && shouldContinueVoiceSession(activeMode, settings.autoSubmitVoice)) await startVoiceCapture(activeMode);
       } else if (suppressAutoSpeakForNextReplyRef.current) {
         suppressAutoSpeakForNextReplyRef.current = false;
-      } else if (voiceMode && settings.voiceOutputEnabled && answer.content.trim()) {
-        await new Promise<void>((resolve) => {
-          setSpeakingMessageId(answer.id);
-          const started = speak(answer.content, selectedLang, {
-            onDone: () => { setSpeakingMessageId(null); resolve(); },
-            onError: () => {
-              setSpeakingMessageId(null);
-              setError('উত্তরটি শোনানো যায়নি। আবার চেষ্টা করুন।');
-              resolve();
-            },
-          }, settings.voiceIdentifier);
-          if (!started) { setSpeakingMessageId(null); resolve(); }
-        });
       }
     }
     return true;
-  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, startVoiceCapture, voiceMode]);
+  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, startVoiceCapture]);
 
   const requestImprovement = useCallback(async () => {
     const lastUserMessage = [...messages].reverse().find((item) => item.role === 'user');
