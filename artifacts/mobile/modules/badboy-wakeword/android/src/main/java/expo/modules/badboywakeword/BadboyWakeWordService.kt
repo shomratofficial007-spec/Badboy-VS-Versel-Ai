@@ -53,12 +53,12 @@ class BadboyWakeWordService : Service() {
  private fun attachAudioEffects(sessionId:Int){
   try{
    if(NoiseSuppressor.isAvailable()){
-    noiseSuppressor=NoiseSuppressor.create(sessionId)?.apply{enabled=true}
+    noiseSuppressor=NoiseSuppressor.create(sessionId)?.also{effect:NoiseSuppressor->effect.setEnabled(true)}
    }
   }catch(_:Exception){noiseSuppressor=null}
   try{
    if(AcousticEchoCanceler.isAvailable()){
-    echoCanceler=AcousticEchoCanceler.create(sessionId)?.apply{enabled=true}
+    echoCanceler=AcousticEchoCanceler.create(sessionId)?.also{effect:AcousticEchoCanceler->effect.setEnabled(true)}
    }
   }catch(_:Exception){echoCanceler=null}
  }

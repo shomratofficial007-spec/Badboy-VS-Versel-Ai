@@ -77,7 +77,7 @@ overrides:
 
 patchedDependencies:
   expo-speech-recognition@57.1.1:
-    hash: 5beef19fcacd655c7789080207b12fb2469a00d8c786a1bdc658a896c0ecb8a2
+    hash: 791ea745b1759d179f6b39f83dde1fc6fb9bd027027959c2992fb2cffb3afacd
     path: patches/expo-speech-recognition@57.1.1.patch
 
 importers:
@@ -131,7 +131,7 @@ importers:
         version: 57.0.3(expo@57.0.27)
       expo-speech-recognition:
         specifier: ~57.1.0
-        version: 57.1.1(patch_hash=5beef19fcacd655c7789080207b12fb2469a00d8c786a1bdc658a896c0ecb8a2)(expo@57.0.27)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
+        version: 57.1.1(patch_hash=791ea745b1759d179f6b39f83dde1fc6fb9bd027027959c2992fb2cffb3afacd)(expo@57.0.27)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)
     devDependencies:
       '@babel/core':
         specifier: ^7.25.2
@@ -9525,7 +9525,7 @@ snapshots:
 
   expo-server@57.0.3: {}
 
-  expo-speech-recognition@57.1.1(patch_hash=5beef19fcacd655c7789080207b12fb2469a00d8c786a1bdc658a896c0ecb8a2)(expo@57.0.27)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
+  expo-speech-recognition@57.1.1(patch_hash=791ea745b1759d179f6b39f83dde1fc6fb9bd027027959c2992fb2cffb3afacd)(expo@57.0.27)(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3):
     dependencies:
       expo: 57.0.27(@babel/core@7.29.7)(@expo/metro-runtime@57.0.16)(expo-router@57.0.25)(react-dom@19.2.3(react@19.2.3))(react-native-web@0.21.3(react-dom@19.2.3(react@19.2.3))(react@19.2.3))(react-native-worklets@0.10.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.2.18)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
       react: 19.2.3
