@@ -38,13 +38,15 @@ class BadboyWakeWordService : Service() {
    synchronized(this){
     if(workerThread?.isAlive==true){
      BadboyWakeWordBridge.update(if(running) "listening" else "starting",running)
-     return START_STICKY
+     // The app must re-check owner state and runtime permissions before restarting capture.
+     return START_NOT_STICKY
     }
     stopRequested=false
     acquireWakeLock()
     workerThread=Thread({detect()},"BadboyWakeWord").also{it.start()}
    }
-   return START_STICKY
+   // The app must re-check owner state and runtime permissions before restarting capture.
+     return START_NOT_STICKY
   }catch(cause:Exception){
    running=false
    BadboyWakeWordBridge.update("error",false,cause.message?: "Wake word service could not start.")
