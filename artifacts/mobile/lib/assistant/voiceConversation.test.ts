@@ -33,16 +33,20 @@ test('manual dictation always stays editable until the user explicitly sends it'
   assert.equal(shouldAutoSubmitVoiceTranscript(true, 'manual'), false);
 });
 
-test('wake-word conversation submits every turn even when auto-submit is off', () => {
-  assert.equal(shouldAutoSubmitVoiceTranscript(false, 'wake'), true);
+test('wake-word turns follow the auto-submit setting while live voice always submits', () => {
+  assert.equal(shouldAutoSubmitVoiceTranscript(false, 'wake'), false);
   assert.equal(shouldAutoSubmitVoiceTranscript(true, 'wake'), true);
+  assert.equal(shouldAutoSubmitVoiceTranscript(false, 'live'), true);
+  assert.equal(shouldAutoSubmitVoiceTranscript(true, 'live'), true);
 });
 
-test('only an explicit Hey Badboy wake-word session can automatically restart capture', () => {
+test('only wake-word auto-submit and explicit live sessions restart capture', () => {
   assert.equal(shouldContinueVoiceSession('manual', false), false);
   assert.equal(shouldContinueVoiceSession('manual', true), false);
-  assert.equal(shouldContinueVoiceSession('wake', false), true);
+  assert.equal(shouldContinueVoiceSession('wake', false), false);
   assert.equal(shouldContinueVoiceSession('wake', true), true);
+  assert.equal(shouldContinueVoiceSession('live', false), true);
+  assert.equal(shouldContinueVoiceSession('live', true), true);
   assert.equal(shouldContinueVoiceSession(null, true), false);
 });
 
