@@ -160,7 +160,7 @@ This table records what is currently present in the PR branch. It is not a claim
 | 3 | Empty composer selects attachment, microphone recording, and live voice. | PENDING |
 | 4 | Explicit live session mode supports continuous capture, reply TTS, and stop handling. | PENDING |
 | 5 | Reply TTS is gated by active voice session and Voice Output setting; ordinary chat does not start TTS. | PENDING |
-| 6 | A three-frame transient filter exists; the offline wake-word service has Android NoiseSuppressor/AEC. The active Expo recording path does not yet have verified model-based VAD, AEC/noise-suppression integration, or provider confidence metadata. | BLOCKED |
+| 6 | A three-frame transient filter exists; the offline wake-word service has Android NoiseSuppressor/AEC. The active Expo recording path now requests Android VOICE_COMMUNICATION audio processing (platform AEC/AGC when available), but it does not yet have verified NoiseSuppressor/model-based VAD behavior or provider confidence metadata. | BLOCKED |
 | 7 | KeyboardProvider, KeyboardAvoidingView, multiline composer, and safe-area spacing are present. Device/keyboard matrix is not run. | PENDING |
 | 8 | Animated logo/visualizer and floating status animation are present. Live partial transcription beside the widget is not yet implemented. | BLOCKED |
 | 9 | Compact draggable widget, separate hide/stop controls, offline notification status, and wake-triggered widget restore are implemented in source. Android lifecycle behavior is not device-verified. | PENDING |
