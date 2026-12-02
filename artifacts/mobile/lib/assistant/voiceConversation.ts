@@ -98,11 +98,12 @@ export type VoiceSubmissionResult =
   | { status: 'failed'; error: unknown };
 
 export async function resolveVoiceSubmission(
-  submission: Promise<boolean>,
+  submit: () => Promise<boolean>,
 ): Promise<VoiceSubmissionResult> {
   try {
-    return (await submission) ? { status: 'sent' } : { status: 'not-sent' };
+    return (await submit()) ? { status: 'sent' } : { status: 'not-sent' };
   } catch (error) {
+    // Calling submit() inside try also catches synchronous throws before a Promise is returned.
     return { status: 'failed', error };
   }
 }
