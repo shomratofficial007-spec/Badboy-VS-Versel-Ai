@@ -8,6 +8,7 @@ type NativeJarvisModule = {
   stopFloatingAssistant(): Promise<boolean>;
   hideFloatingAssistant(): Promise<boolean>;
   setFloatingAssistantStatus(status: string): Promise<boolean>;
+  addListener(eventName: 'onFloatingAssistantStopRequested', listener: () => void): { remove(): void };
   isAccessibilityEnabled(): boolean;
   openAccessibilitySettings(): Promise<boolean>;
   readVisibleScreenText(): Promise<string>;
@@ -51,6 +52,11 @@ export async function hideFloatingAssistant(): Promise<void> {
 
 export async function setFloatingAssistantStatus(status: string): Promise<void> {
   if (Platform.OS === 'android') await nativeModule().setFloatingAssistantStatus(status.slice(0, 48));
+}
+
+export function subscribeToFloatingAssistantStop(listener: () => void): { remove(): void } {
+  if (Platform.OS !== 'android') return { remove: () => undefined };
+  return nativeModule().addListener('onFloatingAssistantStopRequested', listener);
 }
 
 export function isScreenAwarenessEnabled(): boolean {
