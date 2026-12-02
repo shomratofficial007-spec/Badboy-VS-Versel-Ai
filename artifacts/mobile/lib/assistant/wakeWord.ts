@@ -29,6 +29,7 @@ type WakeWordBridgeDependencies = {
   platformOS: () => string;
   loadNativeModule: () => NativeWakeWordModule;
   ensureMicrophonePermission?: () => Promise<boolean>;
+  ensureNotificationPermission?: () => Promise<boolean>;
   createEmitter: (native: NativeWakeWordModule) => {
     addListener(event: 'onWakeWordDetected' | 'onWakeWordStatus', listener: (value: never) => void): Subscription;
   };
@@ -67,6 +68,9 @@ export function createWakeWordBridge(dependencies: WakeWordBridgeDependencies) {
     async startOfflineWakeWord(threshold?: number): Promise<WakeWordStatus> {
       const native = nativeModule();
       if (!native) throw new Error('Offline Hey Badboy detection is unavailable in this app build.');
+      if (dependencies.ensureNotificationPermission && !(await dependencies.ensureNotificationPermission())) {
+        throw new Error('Hey Badboy চালাতে notification permission প্রয়োজন। Android Settings থেকে Notifications Allow করুন।');
+      }
       if (dependencies.ensureMicrophonePermission && !(await dependencies.ensureMicrophonePermission())) {
         throw new Error('Hey Badboy চালু করতে microphone permission প্রয়োজন।');
       }
@@ -115,7 +119,7 @@ export function getPlatformOS(
 }
 
 export interface WakeWordPermissionsAndroid {
-  PERMISSIONS: { RECORD_AUDIO: string };
+  PERMISSIONS: { RECORD_AUDIO: string; POST_NOTIFICATIONS?: string };
   RESULTS: { GRANTED: string };
   request: (permission: string, rationale: {
     title: string;
@@ -123,6 +127,28 @@ export interface WakeWordPermissionsAndroid {
     buttonPositive: string;
     buttonNegative: string;
   }) => Promise<string>;
+}
+
+export async function requestWakeWordNotificationPermission(
+  platformOS: string,
+  platformVersion: unknown,
+  permissionsAndroid: WakeWordPermissionsAndroid,
+): Promise<boolean> {
+  if (platformOS !== 'android') return false;
+  const apiLevel = typeof platformVersion === 'number'
+    ? platformVersion
+    : Number.parseInt(String(platformVersion), 10);
+  // POST_NOTIFICATIONS is a runtime permission from Android 13 (API 33).
+  if (!Number.isFinite(apiLevel) || apiLevel < 33) return true;
+  const permission = permissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+  if (!permission) return false;
+  const result = await permissionsAndroid.request(permission, {
+    title: 'Badboy AI Notification Permission',
+    message: 'Hey Badboy standby ও voice control notification দেখাতে notification permission প্রয়োজন।',
+    buttonPositive: 'অনুমতি দিন',
+    buttonNegative: 'এখন নয়',
+  });
+  return result === permissionsAndroid.RESULTS.GRANTED;
 }
 
 export async function requestWakeWordMicrophonePermission(
@@ -141,6 +167,10 @@ export async function requestWakeWordMicrophonePermission(
 
 const bridge = createWakeWordBridge({
   platformOS: getPlatformOS,
+  ensureNotificationPermission: async () => {
+    const { PermissionsAndroid, Platform } = require('react-native');
+    return requestWakeWordNotificationPermission(Platform.OS, Platform.Version, PermissionsAndroid);
+  },
   ensureMicrophonePermission: async () => {
     const { PermissionsAndroid, Platform } = require('react-native');
     return requestWakeWordMicrophonePermission(Platform.OS, PermissionsAndroid);
