@@ -11,6 +11,11 @@ export function shouldRestartContinuousRecognition(continuous: boolean, finished
   return continuous && !finished && !cancelRequested;
 }
 
+/** Invoke a native recognizer start without allowing synchronous throws to escape a Promise chain. */
+export function invokeSpeechRecognitionStart(start: () => Promise<void> | void): Promise<void> {
+  return Promise.resolve().then(start);
+}
+
 export function supportsNativeContinuousRecognition(
   platformOS = getPlatformOS(),
   platformVersion?: unknown,
@@ -458,7 +463,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         restartTimer = null;
         if (finished || cancelRequested) return;
         resetWatchdog(() => nativeModule.abort(), cleanup, finish, 'start_failed', 120000);
-        void Promise.resolve(nativeModule.start({
+        void invokeSpeechRecognitionStart(() => nativeModule.start({
           lang: callbacks.lang ?? 'bn-BD',
           interimResults: true,
           // Android 13+ supports the platform continuous mode. On older Android,
@@ -604,12 +609,12 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         resetWatchdog(() => nativeModule.abort(), cleanup, finish);
         // Some native module versions return a promise from start(). Await it so
         // rejected startup errors are caught by this function's error handler.
-        await nativeModule.start({
+        await invokeSpeechRecognitionStart(() => nativeModule.start({
           lang: recognitionLanguage,
           interimResults: true,
           continuous: Boolean(callbacks.continuous && supportsNativeContinuousRecognition()),
           maxAlternatives: 5,
-        });
+        }));
       } catch (cause) {
         console.error('[BadboyVoice] Failed to initialize native speech recognition', {
           error: cause instanceof Error ? cause.message : String(cause),
