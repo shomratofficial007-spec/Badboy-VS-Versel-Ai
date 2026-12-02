@@ -1678,23 +1678,27 @@ export default function ChatScreen() {
             ? <Feather name="mic-off" size={18} color={colors.primaryForeground} />
             : <Feather name="mic" size={18} color={colors.foreground} />}
         </Pressable>
-        <Pressable
-          onPress={() => updateSettings({ autoSpeakReplies: !voiceMode })}
-          accessibilityRole="button"
-          accessibilityLabel={voiceMode ? 'স্বয়ংক্রিয় ভয়েস উত্তর বন্ধ করুন' : 'স্বয়ংক্রিয় ভয়েস উত্তর চালু করুন'}
-          style={[styles.roundButton, { backgroundColor: voiceMode ? colors.primary : colors.secondary }]}
-        >
-          <Feather name="headphones" size={18} color={voiceMode ? colors.primaryForeground : colors.foreground} />
-        </Pressable>
-        <Pressable
-          onPress={() => void sendMessage(draft)}
-          disabled={(!draft.trim() && !(pendingAttachments?.length ?? 0)) || busy || attachmentBusy}
-          accessibilityRole="button"
-          accessibilityLabel="পাঠান"
-          style={[styles.roundButton, { backgroundColor: colors.primary, opacity: (!draft.trim() && !(pendingAttachments?.length ?? 0)) || busy || attachmentBusy ? 0.4 : 1 }]}
-        >
-          {busy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="arrow-up" size={20} color={colors.primaryForeground} />}
-        </Pressable>
+        {draft.trim() || (pendingAttachments?.length ?? 0) > 0 ? (
+          <Pressable
+            onPress={() => void sendMessage(draft)}
+            disabled={busy || attachmentBusy}
+            accessibilityRole="button"
+            accessibilityLabel="পাঠান"
+            style={[styles.roundButton, { backgroundColor: colors.primary, opacity: busy || attachmentBusy ? 0.4 : 1 }]}
+          >
+            {busy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="arrow-up" size={20} color={colors.primaryForeground} />}
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={() => void toggleLiveVoiceConversation()}
+            accessibilityRole="button"
+            accessibilityLabel={voiceSessionMode === 'wake' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
+            disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || transcribing || busy}
+            style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || transcribing || busy ? 0.45 : 1 }]}
+          >
+            <Feather name={voiceSessionMode === 'wake' ? 'phone-off' : 'headphones'} size={18} color={voiceSessionMode === 'wake' ? colors.primaryForeground : colors.foreground} />
+          </Pressable>
+        )}
       </View>
     </KeyboardAvoidingView>
   );
