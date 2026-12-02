@@ -66,11 +66,11 @@ export function isVoiceTranscriptEligibleForAutoSubmit(
   if (!isSpeechConfidenceAcceptable(confidence, minimumConfidence)) return false;
   const normalized = transcript.normalize('NFKC').trim();
   if (!normalized || normalized.length > 4000) return false;
-  const spokenCharacters = normalized.match(/[\\p{L}\\p{N}]/gu) ?? [];
+  const spokenCharacters = normalized.match(/[\p{L}\p{N}]/gu) ?? [];
   if (spokenCharacters.length < 2) return false;
   // Filter common recognizer artifacts such as "aaaaaa" without rejecting repeated
   // words or valid short Bengali/English responses.
-  if (/^(.)\\1{3,}$/u.test(spokenCharacters.join('').toLowerCase())) return false;
+  if (/^(.)\1{3,}$/u.test(spokenCharacters.join('').toLowerCase())) return false;
   return true;
 }
 
