@@ -347,7 +347,7 @@ class FloatingAssistantService : Service() {
       @Suppress("DEPRECATION")
       Notification.Builder(this)
     }.setContentTitle("Badboy AI")
-      .setContentText("Jarvis is ready. Tap to open chat; long-press the bubble to read visible text.")
+      .setContentText("Badboy AI is running. The widget can be moved, hidden, or used to stop voice.")
       .setSmallIcon(android.R.drawable.ic_dialog_info)
       .setContentIntent(contentIntent)
       .setOngoing(true)
