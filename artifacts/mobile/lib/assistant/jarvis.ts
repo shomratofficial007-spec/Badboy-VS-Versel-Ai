@@ -59,7 +59,7 @@ export async function hideFloatingAssistant(): Promise<void> {
 }
 
 export async function setFloatingAssistantStatus(status: string): Promise<void> {
-  if (Platform.OS === 'android') await nativeModule().setFloatingAssistantStatus(status.slice(0, 48));
+  if (Platform.OS === 'android') await nativeModule().setFloatingAssistantStatus(status.slice(0, 120));
 }
 
 export function subscribeToFloatingAssistantStop(listener: () => void): { remove(): void } {
