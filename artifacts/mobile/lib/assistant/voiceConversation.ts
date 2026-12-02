@@ -8,8 +8,9 @@ export function getVoiceStandbyNotificationText(
   wakeWordEnabled: boolean,
   voiceInputEnabled: boolean,
   voiceProcessingConsent: boolean,
+  wakeWordReady: boolean,
 ): string {
-  return wakeWordEnabled && voiceInputEnabled && voiceProcessingConsent
+  return wakeWordEnabled && voiceInputEnabled && voiceProcessingConsent && wakeWordReady
     ? VOICE_STANDBY_NOTIFICATION_TEXT
     : 'Badboy AI Offline — Hey Badboy চালু করতে Settings-এ Voice Input, Voice Consent ও Wake Word চালু করুন।';
 }
