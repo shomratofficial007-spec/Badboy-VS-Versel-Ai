@@ -77,6 +77,7 @@ import {
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
   isVoiceTranscriptEligibleForAutoSubmit,
+  resolveVoiceSubmission,
 } from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
@@ -463,13 +464,33 @@ export default function ChatScreen() {
             // sendMessage lifecycle starts a fresh live capture after the reply,
             // preventing overlapping recognizers and assistant-audio feedback.
             if (activeMode === 'live') stopDictationRef.current?.();
-            void sendMessageRef.current(cleanTranscript).then((sent) => {
-              if (sent) return;
+            void resolveVoiceSubmission(sendMessageRef.current(cleanTranscript)).then((result) => {
+              if (result.status === 'sent') return;
               voiceTranscriptSubmittedRef.current = false;
+              if (result.status === 'failed') {
+                setError(
+                  result.error instanceof Error
+                    ? result.error.message
+                    : 'ভয়েস থেকে বার্তা পাঠানো যায়নি। আবার চেষ্টা করুন।',
+                );
+              }
               if (voiceSessionActiveRef.current) {
                 setVoiceSession(null);
                 voiceSessionActiveRef.current = true;
-                void resumeWakeWord();
+                void resumeWakeWord().catch((cause) => {
+                  setError(cause instanceof Error ? cause.message : 'Hey Badboy পুনরায় চালু করা যায়নি।');
+                });
+              }
+            }).catch((cause) => {
+              // Keep unexpected recovery/callback failures from becoming an unhandled rejection.
+              voiceTranscriptSubmittedRef.current = false;
+              setError(cause instanceof Error ? cause.message : 'ভয়েস বার্তা পাঠাতে সমস্যা হয়েছে।');
+              if (voiceSessionActiveRef.current) {
+                setVoiceSession(null);
+                voiceSessionActiveRef.current = true;
+                void resumeWakeWord().catch((resumeCause) => {
+                  setError(resumeCause instanceof Error ? resumeCause.message : 'Hey Badboy পুনরায় চালু করা যায়নি।');
+                });
               }
             });
           },
