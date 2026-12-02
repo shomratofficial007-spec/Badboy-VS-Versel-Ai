@@ -119,7 +119,7 @@ export default function ChatScreen() {
   const [improving, setImproving] = useState(false);
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
-  const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | null>(null);
+  const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | 'live' | null>(null);
   const voiceMode = settings.autoSpeakReplies;
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [wakeDetected, setWakeDetected] = useState(false);
@@ -143,7 +143,7 @@ export default function ChatScreen() {
   const speechDetectedRef = useRef(false);
   const lastVoiceActivityAtRef = useRef(0);
   const voiceSessionActiveRef = useRef(false);
-  const voiceSessionModeRef = useRef<'wake' | 'manual' | null>(null);
+  const voiceSessionModeRef = useRef<'wake' | 'manual' | 'live' | null>(null);
   const suppressAutoSpeakForNextReplyRef = useRef(false);
   const wakeFollowupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wakeFollowupTokenRef = useRef(0);
@@ -245,7 +245,7 @@ export default function ChatScreen() {
   }, [selectedLang, settings.voiceIdentifier, settings.voiceOutputEnabled]);
 
   const resumeWakeWord = useCallback(async () => {
-    if (!voiceSessionActiveRef.current || voiceSessionModeRef.current === 'manual') return;
+    if (!voiceSessionActiveRef.current || voiceSessionModeRef.current !== null) return;
     if (microphonePermissionDeniedRef.current) {
       voiceSessionActiveRef.current = false;
       return;
@@ -322,7 +322,7 @@ export default function ChatScreen() {
     }
   }, []);
 
-  const setVoiceSession = useCallback((mode: 'wake' | 'manual' | null) => {
+  const setVoiceSession = useCallback((mode: 'wake' | 'manual' | 'live' | null) => {
     voiceSessionModeRef.current = mode;
     setVoiceSessionMode(mode);
     voiceSessionActiveRef.current = mode !== null;
@@ -374,7 +374,7 @@ export default function ChatScreen() {
     return false;
   }, []);
 
-  const startVoiceCapture = useCallback(async (mode: 'wake' | 'manual') => {
+  const startVoiceCapture = useCallback(async (mode: 'wake' | 'manual' | 'live') => {
     if (!shouldContinueVoiceConversation(mode, voiceSessionActiveRef.current) || voiceSessionModeRef.current !== mode) return;
     if (
       voiceCaptureStartingRef.current ||
@@ -386,7 +386,7 @@ export default function ChatScreen() {
     voiceCaptureStartingRef.current = true;
     clearWakeFollowupTimer();
     try {
-      if (mode === 'manual') {
+      if (mode !== 'wake') {
         // The offline wake listener owns an AudioRecord; stop it before the
         // conversation recorder opens so only one component owns the mic.
         await stopOfflineWakeWord().catch(() => undefined);
@@ -929,7 +929,7 @@ export default function ChatScreen() {
       return;
     }
 
-    if (voiceSessionModeRef.current === 'wake') {
+    if (voiceSessionModeRef.current === 'wake' || voiceSessionModeRef.current === 'live' || voiceSessionModeRef.current === 'live') {
       // Stop the active conversation without submitting a partial turn. The
       // transcript remains editable, then the background wake listener resumes.
       setVoiceSession(null);
@@ -952,7 +952,7 @@ export default function ChatScreen() {
       return;
     }
 
-    setVoiceSession('wake');
+    setVoiceSession('live');
     setWakeDetected(false);
     await toggleVoice();
   }, [busy, finishRecordedVoice, resumeWakeWord, settings.voiceOutputEnabled, setVoiceSession, toggleVoice]);
@@ -1159,7 +1159,7 @@ export default function ChatScreen() {
     if (listening) return wakeDetected ? 'Hey Badboy সনাক্ত হয়েছে!' : 'শুনছি…';
     if (speakingMessageId) return 'Badboy বলছে…';
     if (busy) return 'Badboy ভাবছে…';
-    if (voiceSessionMode === 'wake') return 'লাইভ ভয়েস চালু · কথা বলুন';
+    if (voiceSessionMode === 'wake' || voiceSessionMode === 'live') return 'লাইভ ভয়েস চালু · কথা বলুন';
     if (!settings.onlineAI) return 'অফলাইন মোড';
     return 'Badboy প্রস্তুত';
   };
