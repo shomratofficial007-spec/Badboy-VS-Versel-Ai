@@ -20,6 +20,8 @@ class BadboyWakeWordService : Service() {
  private var wakeLock:PowerManager.WakeLock?=null
  private var workerThread:Thread?=null
  private var model:Interpreter?=null
+ private var noiseSuppressor:NoiseSuppressor?=null
+ private var echoCanceler:AcousticEchoCanceler?=null
  private var threshold=0.696f
  private val rate=16000; private val size=16000; private val hop=1600
  private val ring=FloatArray(size); private var pos=0; private var filled=0
@@ -47,6 +49,26 @@ class BadboyWakeWordService : Service() {
    stopSelf()
    return START_NOT_STICKY
   }
+ }
+ private fun attachAudioEffects(sessionId:Int){
+  try{
+   if(NoiseSuppressor.isAvailable()){
+    noiseSuppressor=NoiseSuppressor.create(sessionId)?.apply{enabled=true}
+   }
+  }catch(_:Exception){noiseSuppressor=null}
+  try{
+   if(AcousticEchoCanceler.isAvailable()){
+    echoCanceler=AcousticEchoCanceler.create(sessionId)?.apply{enabled=true}
+   }
+  }catch(_:Exception){echoCanceler=null}
+ }
+ private fun releaseAudioEffects(){
+  try{noiseSuppressor?.enabled=false}catch(_:Exception){}
+  try{noiseSuppressor?.release()}catch(_:Exception){}
+  noiseSuppressor=null
+  try{echoCanceler?.enabled=false}catch(_:Exception){}
+  try{echoCanceler?.release()}catch(_:Exception){}
+  echoCanceler=null
  }
  @Synchronized private fun acquireWakeLock(){
   val pm=getSystemService(POWER_SERVICE) as PowerManager
@@ -96,6 +118,7 @@ class BadboyWakeWordService : Service() {
    val rec=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,rate,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,max(min,hop*4))
    audio=rec
    require(rec.state==AudioRecord.STATE_INITIALIZED)
+   attachAudioEffects(rec.audioSessionId)
    if(stopRequested)return
    rec.startRecording()
    if(stopRequested){try{rec.stop()}catch(_:Exception){};return}
@@ -117,7 +140,7 @@ class BadboyWakeWordService : Service() {
     stopSelf()
    }
   }
-  finally{running=false;try{audio?.stop()}catch(_:Exception){};audio?.release();audio=null;model?.close();model=null;releaseWakeLock()}
+  finally{running=false;try{audio?.stop()}catch(_:Exception){};audio?.release();audio=null;releaseAudioEffects();model?.close();model=null;releaseWakeLock()}
  }
  private fun infer(){
   val x=FloatArray(size);var peak=0f;var energy=0.0
