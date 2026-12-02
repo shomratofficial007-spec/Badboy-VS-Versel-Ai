@@ -588,19 +588,25 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         // If the service or either model is unavailable, retain the selected locale.
         if (os === 'android' && typeof nativeModule.getSupportedLocales === 'function') {
           const platformVersion = getPlatformVersion();
-          try {
-            const googleSupport = await nativeModule.getSupportedLocales({
-              androidRecognitionServicePackage: 'com.google.android.as',
-            });
-            if (finished) return;
-            androidLanguageSwitchOptions = getAndroidSpeechLanguageSwitchOptions(
-              os,
-              platformVersion,
-              recognitionLanguage,
-              Array.isArray(googleSupport?.installedLocales) ? googleSupport.installedLocales : [],
-            );
-          } catch {
-            androidLanguageSwitchOptions = null;
+          const apiLevel = typeof platformVersion === 'number'
+            ? platformVersion
+            : Number.parseInt(String(platformVersion), 10);
+          const selectedBase = recognitionLanguage.split(/[-_]/, 1)[0]?.toLowerCase();
+          if (Number.isFinite(apiLevel) && apiLevel >= 34 && (selectedBase === 'bn' || selectedBase === 'en')) {
+            try {
+              const googleSupport = await nativeModule.getSupportedLocales({
+                androidRecognitionServicePackage: 'com.google.android.as',
+              });
+              if (finished) return;
+              androidLanguageSwitchOptions = getAndroidSpeechLanguageSwitchOptions(
+                os,
+                platformVersion,
+                recognitionLanguage,
+                Array.isArray(googleSupport?.installedLocales) ? googleSupport.installedLocales : [],
+              );
+            } catch {
+              androidLanguageSwitchOptions = null;
+            }
           }
         }
 
