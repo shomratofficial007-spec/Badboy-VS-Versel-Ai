@@ -469,7 +469,7 @@ export default function ChatScreen() {
               // sendMessage clears the composer before its network path; restore the
               // transcript when it declines or fails so the user can retry/edit it.
               voiceTranscriptSubmittedRef.current = false;
-              setDraft(cleanTranscript);
+              setDraft((current) => current.trim() ? current : cleanTranscript);
               if (result.status === 'failed') {
                 setError(
                   result.error instanceof Error
@@ -487,7 +487,7 @@ export default function ChatScreen() {
             }).catch((cause) => {
               // Keep unexpected recovery/callback failures from becoming an unhandled rejection.
               voiceTranscriptSubmittedRef.current = false;
-              setDraft(cleanTranscript);
+              setDraft((current) => current.trim() ? current : cleanTranscript);
               setError(cause instanceof Error ? cause.message : 'ভয়েস বার্তা পাঠাতে সমস্যা হয়েছে।');
               if (voiceSessionActiveRef.current) {
                 setVoiceSession(null);
