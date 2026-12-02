@@ -61,6 +61,7 @@ import { listDeveloperProjects } from '@/lib/assistant/developerData';
 import { readVisibleScreenText } from '@/lib/assistant/jarvis';
 import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
 import {
+  shouldAutoSubmitVoiceTranscript,
   shouldContinueVoiceConversation,
   shouldExpireWakeWordFollowup,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
@@ -616,7 +617,7 @@ export default function ChatScreen() {
       await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
       setListening(false);
       setDraft(transcript);
-      if (settings.autoSubmitVoice || voiceSessionModeRef.current !== null || voiceTurnFinalizingRef.current) await sendMessage(transcript);
+      if (shouldAutoSubmitVoiceTranscript(settings.autoSubmitVoice, voiceSessionModeRef.current)) await sendMessage(transcript);
     } catch (cause) {
       setError(
         cause instanceof Error
