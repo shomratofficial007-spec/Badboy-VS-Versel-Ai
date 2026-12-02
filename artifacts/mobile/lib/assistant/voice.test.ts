@@ -24,6 +24,7 @@ import {
   shouldFinalizeStoppedVoiceRecording,
   updateVoiceRecordingLifecycle,
   VOICE_SILENCE_DURATION_MS,
+  supportsNativeContinuousRecognition,
 } from './voice.ts';
 
 test('voice preferences are remembered per language and restored when switching back', () => {
@@ -86,6 +87,15 @@ test('voice errors map permission, recognition, network and service failures to 
   for (const [error, expected] of cases) {
     assert.match(getVoiceErrorMessage(error), expected, error);
   }
+});
+
+test('Android continuous SpeechRecognizer mode is gated to API 33+, with serialized fallback on older releases', () => {
+  assert.equal(supportsNativeContinuousRecognition('android', 32), false);
+  assert.equal(supportsNativeContinuousRecognition('android', 33), true);
+  assert.equal(supportsNativeContinuousRecognition('android', 34), true);
+  assert.equal(supportsNativeContinuousRecognition('ios', 17), true);
+  assert.equal(supportsNativeContinuousRecognition('web', undefined), true);
+  assert.equal(supportsNativeContinuousRecognition('android', 'unknown'), false);
 });
 
 test('availability checks return booleans without throwing in the test runtime', () => {
