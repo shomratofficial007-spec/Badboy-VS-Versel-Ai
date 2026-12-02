@@ -203,9 +203,14 @@ class FloatingAssistantService : Service() {
           val dy = event.rawY - downY
           if (abs(dx) > dp(8) || abs(dy) > dp(8)) moved = true
           val maxX = (resources.displayMetrics.widthPixels - dp(194)).coerceAtLeast(0)
-          val maxY = (resources.displayMetrics.heightPixels - dp(62)).coerceAtLeast(0)
+          val statusBarResource = resources.getIdentifier("status_bar_height", "dimen", "android")
+          val navigationBarResource = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+          val statusBarInset = if (statusBarResource > 0) resources.getDimensionPixelSize(statusBarResource) else 0
+          val navigationBarInset = if (navigationBarResource > 0) resources.getDimensionPixelSize(navigationBarResource) else 0
+          val minY = statusBarInset.coerceAtLeast(0)
+          val maxY = (resources.displayMetrics.heightPixels - navigationBarInset - dp(62)).coerceAtLeast(minY)
           params.x = (startX - dx.toInt()).coerceIn(0, maxX)
-          params.y = (startY + dy.toInt()).coerceIn(0, maxY)
+          params.y = (startY + dy.toInt()).coerceIn(minY, maxY)
           try {
             manager.updateViewLayout(bubbleView, params)
           } catch (_: Exception) {
