@@ -26,11 +26,11 @@ test('a stopped or missing voice session cannot restart capture', () => {
   assert.equal(shouldContinueVoiceConversation(null, true), false);
 });
 
-test('auto-submit off keeps normal manual dictation in the draft', () => {
+test('manual dictation always stays editable until the user explicitly sends it', () => {
   assert.equal(shouldAutoSubmitVoiceTranscript(false, null), false);
   assert.equal(shouldAutoSubmitVoiceTranscript(false, 'manual'), false);
-  assert.equal(shouldAutoSubmitVoiceTranscript(true, null), true);
-  assert.equal(shouldAutoSubmitVoiceTranscript(true, 'manual'), true);
+  assert.equal(shouldAutoSubmitVoiceTranscript(true, null), false);
+  assert.equal(shouldAutoSubmitVoiceTranscript(true, 'manual'), false);
 });
 
 test('wake-word conversation submits every turn even when auto-submit is off', () => {
