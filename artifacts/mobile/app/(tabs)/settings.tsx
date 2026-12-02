@@ -1692,8 +1692,7 @@ export default function SettingsScreen() {
         <View style={[styles.rule, { backgroundColor: colors.border }]} />
         <SettingSwitch colors={colors} title="Voice Input" subtitle="মাইক্রোফোন দিয়ে বাংলা/ইংরেজি কথা থেকে লেখা তৈরি।" value={settings.voiceInputEnabled} onValueChange={(value) => updateSettings({ voiceInputEnabled: value })} />
         <SettingSwitch colors={colors} title="Voice Output" subtitle="Badboy-এর উত্তর TTS দিয়ে পড়ে শোনানো এবং Play/Stop নিয়ন্ত্রণ।" value={settings.voiceOutputEnabled} onValueChange={(value) => updateSettings({ voiceOutputEnabled: value })} />
-        <SettingSwitch colors={colors} title="Auto Speak Replies" subtitle="নতুন AI উত্তর এলে নিজে থেকে পড়ে শোনাবে।" value={settings.autoSpeakReplies} onValueChange={(value) => updateSettings({ autoSpeakReplies: value })} />
-        <SettingSwitch colors={colors} title="Auto Submit Voice Input" subtitle="কথা শেষ হলে transcription স্বয়ংক্রিয়ভাবে AI-তে পাঠাবে। বন্ধ থাকলে লেখা draft-এ থাকবে।" value={settings.autoSubmitVoice} onValueChange={(value) => updateSettings({ autoSubmitVoice: value })} />
+        <SettingSwitch colors={colors} title="Auto Submit Voice Input" subtitle="Hey Badboy wake-word turns auto-send করবে। Manual mic সবসময় editable draft; Live Voice Conversation turns auto-send করে." value={settings.autoSubmitVoice} onValueChange={(value) => updateSettings({ autoSubmitVoice: value })} />
         <SettingSwitch colors={colors} title="Hey Badboy Wake Word" subtitle="সম্মতি ও microphone permission থাকলে Android-এ wake-word listener চালু রাখবে।" value={settings.wakeWordEnabled} onValueChange={(value) => updateSettings({ wakeWordEnabled: value })} />
         <View style={[styles.rule, { backgroundColor: colors.border }]} />
         <Text style={[styles.label, { color: colors.foreground, marginBottom: 8 }]}>ভাষা নির্বাচন · Language</Text>

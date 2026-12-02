@@ -9,13 +9,19 @@ let overlayStarted = true;
 let screenAwarenessEnabled = true;
 let accessibilitySettingsOpened = true;
 let screenText = '  Dashboard  \nDashboard\nAccount status  ';
+let receivedFloatingStatus = '';
 let nativeModuleAvailable = true;
 
 const nativeModule = {
   canDrawOverlays: () => { nativeCalls.push('canDrawOverlays'); return overlayPermission; },
   openOverlayPermissionSettings: async () => { nativeCalls.push('openOverlayPermissionSettings'); return overlaySettingsOpened; },
   startFloatingAssistant: async () => { nativeCalls.push('startFloatingAssistant'); return overlayStarted; },
+  ensureFloatingAssistant: async () => true,
+  showFloatingAssistant: async () => { nativeCalls.push('showFloatingAssistant'); return true; },
   stopFloatingAssistant: async () => { nativeCalls.push('stopFloatingAssistant'); return true; },
+  hideFloatingAssistant: async () => true,
+  setFloatingAssistantStatus: async (status: string) => { receivedFloatingStatus = status; return true; },
+  addListener: () => ({ remove() {} }),
   isAccessibilityEnabled: () => { nativeCalls.push('isAccessibilityEnabled'); return screenAwarenessEnabled; },
   openAccessibilitySettings: async () => { nativeCalls.push('openAccessibilitySettings'); return accessibilitySettingsOpened; },
   readVisibleScreenText: async () => { nativeCalls.push('readVisibleScreenText'); return screenText; },
@@ -69,6 +75,28 @@ test('overlay permission settings report failure and start requires granted perm
   await assert.rejects(jarvis.startFloatingAssistant(), /could not start/);
   overlayStarted = true;
   await jarvis.startFloatingAssistant();
+});
+
+test('wake-word widget restore uses the running native service and requires overlay permission', async () => {
+  const jarvis = await jarvisPromise;
+  platformOS = 'android';
+  nativeModuleAvailable = true;
+  overlayPermission = false;
+  await assert.rejects(jarvis.showFloatingAssistant(), /Display over other apps permission/);
+  overlayPermission = true;
+  nativeCalls = [];
+  await jarvis.showFloatingAssistant();
+  assert.deepEqual(nativeCalls, ['canDrawOverlays', 'showFloatingAssistant']);
+});
+
+test('floating assistant preserves the full offline standby notification message', async () => {
+  const jarvis = await jarvisPromise;
+  platformOS = 'android';
+  nativeModuleAvailable = true;
+  receivedFloatingStatus = '';
+  const status = 'Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’।';
+  await jarvis.setFloatingAssistantStatus(status);
+  assert.equal(receivedFloatingStatus, status);
 });
 
 test('stopFloatingAssistant calls native stop only on Android', async () => {

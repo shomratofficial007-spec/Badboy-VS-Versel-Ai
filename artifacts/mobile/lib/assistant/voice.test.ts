@@ -18,9 +18,16 @@ import {
   checkMicrophonePermission,
   getAvailableSpeechVoices,
   shouldStopVoiceRecordingForSilence,
+  shouldConfirmVoiceActivity,
+  isVoiceActivityFrame,
+  updateVoiceActivityWindow,
+  VOICE_ACTIVITY_CONFIRMATION_FRAMES,
+  VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS,
   shouldFinalizeStoppedVoiceRecording,
   updateVoiceRecordingLifecycle,
   VOICE_SILENCE_DURATION_MS,
+  supportsNativeContinuousRecognition,
+  shouldRestartContinuousRecognition,
 } from './voice.ts';
 
 test('voice preferences are remembered per language and restored when switching back', () => {
@@ -85,6 +92,22 @@ test('voice errors map permission, recognition, network and service failures to 
   }
 });
 
+test('Android continuous SpeechRecognizer mode is gated to API 33+, with serialized fallback on older releases', () => {
+  assert.equal(supportsNativeContinuousRecognition('android', 32), false);
+  assert.equal(supportsNativeContinuousRecognition('android', 33), true);
+  assert.equal(supportsNativeContinuousRecognition('android', 34), true);
+  assert.equal(supportsNativeContinuousRecognition('ios', 17), true);
+  assert.equal(supportsNativeContinuousRecognition('web', undefined), true);
+  assert.equal(supportsNativeContinuousRecognition('android', 'unknown'), false);
+});
+
+test('continuous recognizer restarts only while a live session is active and not cancelled', () => {
+  assert.equal(shouldRestartContinuousRecognition(true, false, false), true);
+  assert.equal(shouldRestartContinuousRecognition(false, false, false), false);
+  assert.equal(shouldRestartContinuousRecognition(true, true, false), false);
+  assert.equal(shouldRestartContinuousRecognition(true, false, true), false);
+});
+
 test('availability checks return booleans without throwing in the test runtime', () => {
   assert.equal(typeof isDictationAvailable(), 'boolean');
   assert.equal(typeof isReadAloudAvailable(), 'boolean');
@@ -119,6 +142,50 @@ test('speech playback watchdog scales with reply length and stays bounded', () =
   assert.equal(getSpeechPlaybackTimeoutMs(Number.NaN), 45_000);
 });
 
+
+test('voice activity meter rejects silence, missing values and invalid samples', () => {
+  assert.equal(isVoiceActivityFrame(-44.9), true);
+  assert.equal(isVoiceActivityFrame(-45), false);
+  assert.equal(isVoiceActivityFrame(-60), false);
+  assert.equal(isVoiceActivityFrame(null), false);
+  assert.equal(isVoiceActivityFrame(undefined), false);
+  assert.equal(isVoiceActivityFrame(Number.NaN), false);
+  assert.equal(isVoiceActivityFrame(Number.POSITIVE_INFINITY), false);
+});
+
+test('voice activity window requires consecutive above-threshold frames and resets on silence', () => {
+  const first = updateVoiceActivityWindow(-30, 1000, 0, 0);
+  assert.deepEqual(first, { frameCount: 1, startedAt: 1000, confirmed: false });
+  const second = updateVoiceActivityWindow(-31, 1250, first.frameCount, first.startedAt);
+  assert.deepEqual(second, { frameCount: 2, startedAt: 1000, confirmed: false });
+  const silence = updateVoiceActivityWindow(-60, 1500, second.frameCount, second.startedAt);
+  assert.deepEqual(silence, { frameCount: 0, startedAt: 0, confirmed: false });
+  const afterGap = updateVoiceActivityWindow(-32, 1750, silence.frameCount, silence.startedAt);
+  assert.deepEqual(afterGap, { frameCount: 1, startedAt: 1750, confirmed: false });
+  const afterSecond = updateVoiceActivityWindow(-32, 2000, afterGap.frameCount, afterGap.startedAt);
+  const confirmed = updateVoiceActivityWindow(-32, 2250, afterSecond.frameCount, afterSecond.startedAt);
+  assert.deepEqual(confirmed, { frameCount: 3, startedAt: 1750, confirmed: true });
+});
+
+test('voice activity window restarts after stale or backwards timestamps', () => {
+  assert.deepEqual(updateVoiceActivityWindow(-30, 3000, 2, 1000), {
+    frameCount: 1, startedAt: 3000, confirmed: false,
+  });
+  assert.deepEqual(updateVoiceActivityWindow(-30, 900, 2, 1000), {
+    frameCount: 1, startedAt: 900, confirmed: false,
+  });
+});
+
+test('voice activity confirmation rejects single transient spikes and requires sustained recent frames', () => {
+  assert.equal(VOICE_ACTIVITY_CONFIRMATION_FRAMES, 3);
+  assert.equal(VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS, 1200);
+  assert.equal(shouldConfirmVoiceActivity(1, 250), false);
+  assert.equal(shouldConfirmVoiceActivity(2, 500), false);
+  assert.equal(shouldConfirmVoiceActivity(3, 750), true);
+  assert.equal(shouldConfirmVoiceActivity(4, 1200), true);
+  assert.equal(shouldConfirmVoiceActivity(3, 1201), false);
+  assert.equal(shouldConfirmVoiceActivity(3, Number.NaN), false);
+});
 
 test('voice recording auto-stop requires speech followed by sustained silence', () => {
   const lastSpeechAt = 10000;
@@ -209,6 +276,7 @@ test('Web Speech API streams interim/final transcripts, detects Hey Badboy and f
     value: { SpeechRecognition: FakeRecognition, isSecureContext: true },
   });
   const transcripts: Array<[string, boolean]> = [];
+  const confidences: Array<number | null> = [];
   const errors: string[] = [];
   let wakeCount = 0;
   let doneCount = 0;
@@ -216,6 +284,7 @@ test('Web Speech API streams interim/final transcripts, detects Hey Badboy and f
     const cancel = dictateOnce({
       lang: 'bn-BD',
       onTranscript: (text, final) => transcripts.push([text, final]),
+      onConfidence: (confidence) => confidences.push(confidence),
       onWakeWordDetected: () => { wakeCount += 1; },
       onError: (error) => errors.push(error ?? ''),
       onDone: () => { doneCount += 1; },
@@ -224,17 +293,18 @@ test('Web Speech API streams interim/final transcripts, detects Hey Badboy and f
     assert.equal(instance.lang, 'bn-BD');
     instance.onresult({
       resultIndex: 0,
-      results: [{ isFinal: false, length: 1, 0: { transcript: 'Hey Badboy' } }],
+      results: [{ isFinal: false, length: 1, 0: { transcript: 'Hey Badboy', confidence: 0.61 } }],
     });
     instance.onresult({
       resultIndex: 0,
-      results: [{ isFinal: true, length: 1, 0: { transcript: 'Hey Badboy, কেমন আছো?' } }],
+      results: [{ isFinal: true, length: 1, 0: { transcript: 'Hey Badboy, কেমন আছো?', confidence: 0.93 } }],
     });
     assert.deepEqual(transcripts, [
       ['Hey Badboy', false],
       ['Hey Badboy, কেমন আছো?', true],
     ]);
     assert.equal(wakeCount, 2);
+    assert.deepEqual(confidences, [0.61, 0.93]);
     assert.equal(instance.stopped, true);
     assert.equal(doneCount, 1);
     instance.onend();

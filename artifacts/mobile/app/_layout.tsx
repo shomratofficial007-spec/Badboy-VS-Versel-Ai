@@ -10,7 +10,7 @@ import { OwnerAuthProvider, useOwnerAuth } from '@/context/OwnerAuthContext';
 import { setAuthTokenGetter, setBaseUrl } from '@workspace/api-client-react';
 import { getOwnerToken } from '@/lib/assistant/ownerAuth';
 import { apiBaseUrl, configuredApiDomain } from '@/lib/assistant/apiDomain';
-import { canDrawFloatingAssistant, startFloatingAssistant, stopFloatingAssistant } from '@/lib/assistant/jarvis';
+import { canDrawFloatingAssistant, ensureFloatingAssistant, stopFloatingAssistant } from '@/lib/assistant/jarvis';
 import { Stack } from 'expo-router';
 
 const domain = configuredApiDomain();
@@ -38,7 +38,7 @@ function RootLayoutNav() {
         void stopFloatingAssistant().catch(() => undefined);
         return;
       }
-      void startFloatingAssistant().catch((cause) => {
+      void ensureFloatingAssistant().catch((cause) => {
         console.warn('Could not restore the Jarvis floating assistant:', cause);
       });
     };

@@ -9,11 +9,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useOwnerAuth } from '@/context/OwnerAuthContext';
 import { Redirect } from 'expo-router';
 import { getOwnerRouteRedirect } from '@/lib/assistant/ownerAuth';
+import { getResponsiveScale } from '@/lib/assistant/responsiveLayout';
 
 export default function OwnerLoginScreen() {
   const { ready, authenticated, signIn } = useOwnerAuth();
@@ -23,6 +25,8 @@ export default function OwnerLoginScreen() {
   const [tokenVisible, setTokenVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { width, height } = useWindowDimensions();
+  const scale = getResponsiveScale(width);
   if (!ready) {
     return <View style={styles.loading}><ActivityIndicator color="#d946ef" /></View>;
   }
@@ -47,23 +51,26 @@ export default function OwnerLoginScreen() {
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingHorizontal: width < 360 ? 12 : 18, gap: 18 * scale }]}
+        keyboardShouldPersistTaps="handled"
+      >
         <ImageBackground
           source={require('../assets/images/badboy-hooded-art.jpg')}
           resizeMode="cover"
           imageStyle={styles.heroArtworkImage}
-          style={styles.hero}
+          style={[styles.hero, { minHeight: Math.max(196, Math.min(286, height * 0.36)) }]}
           accessibilityLabel="Badboy AI hooded neon artwork"
         >
           <View style={styles.heroOverlay} />
           <Text style={styles.kicker}>THINK BEYOND LIMITS…</Text>
-          <Text style={styles.brand}>Badboy <Text style={styles.brandAccent}>AI</Text></Text>
+          <Text style={[styles.brand, { fontSize: 42 * scale, letterSpacing: -1.8 * scale }]}>Badboy <Text style={styles.brandAccent}>AI</Text></Text>
           <Text style={styles.tagline}>Smart  •  Secure  •  Powerful</Text>
         </ImageBackground>
 
         <View style={styles.loginCard}>
           <View style={styles.lockBadge}><Text style={styles.lockGlyph}>♙</Text></View>
-          <Text style={styles.title}>OWNER <Text style={styles.titleAccent}>LOGIN</Text></Text>
+          <Text style={[styles.title, { fontSize: 27 * scale, letterSpacing: scale }]}>OWNER <Text style={styles.titleAccent}>LOGIN</Text></Text>
           <Text style={styles.description}>Enter your Owner Token to access all Badboy AI features.</Text><Text style={styles.secureCaption}>Secure Sign In</Text>
           <View style={styles.inputWrap}>
             <Text style={styles.inputGlyph}>⌑</Text>
@@ -98,7 +105,7 @@ export default function OwnerLoginScreen() {
             accessibilityLabel="Login Now"
             style={({ pressed }) => [styles.button, (busy || !token.trim()) && styles.buttonDisabled, pressed && styles.buttonPressed]}
           >
-            {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.buttonText}>⇥  Login Now</Text>}
+            {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={[styles.buttonText, { fontSize: 19 * scale }]}>⇥  Login Now</Text>}
           </Pressable>
           <View style={styles.orDivider}>
             <View style={styles.orLine} />
@@ -114,11 +121,11 @@ export default function OwnerLoginScreen() {
           </View>
         </View>
 
-        <View style={styles.features}>
-          <View style={styles.feature}><Text style={styles.featureIcon}>◆</Text><Text style={styles.featureTitle}>Secure</Text><Text style={styles.featureCaption}>Access</Text></View>
-          <View style={styles.feature}><Text style={styles.featureIcon}>♛</Text><Text style={styles.featureTitle}>Owner</Text><Text style={styles.featureCaption}>Control</Text></View>
-          <View style={styles.feature}><Text style={styles.featureIcon}>ϟ</Text><Text style={styles.featureTitle}>Full Features</Text><Text style={styles.featureCaption}>Unlocked</Text></View>
-          <View style={styles.feature}><Text style={styles.featureIcon}>◇</Text><Text style={styles.featureTitle}>Multi-AI</Text><Text style={styles.featureCaption}>Premium</Text></View>
+        <View style={[styles.features, { flexWrap: width < 360 ? 'wrap' : 'nowrap', gap: 7 * scale }]}>
+          <View style={[styles.feature, width < 360 && styles.featureCompact]}><Text style={styles.featureIcon}>◆</Text><Text style={styles.featureTitle}>Secure</Text><Text style={styles.featureCaption}>Access</Text></View>
+          <View style={[styles.feature, width < 360 && styles.featureCompact]}><Text style={styles.featureIcon}>♛</Text><Text style={styles.featureTitle}>Owner</Text><Text style={styles.featureCaption}>Control</Text></View>
+          <View style={[styles.feature, width < 360 && styles.featureCompact]}><Text style={styles.featureIcon}>ϟ</Text><Text style={styles.featureTitle}>Full Features</Text><Text style={styles.featureCaption}>Unlocked</Text></View>
+          <View style={[styles.feature, width < 360 && styles.featureCompact]}><Text style={styles.featureIcon}>◇</Text><Text style={styles.featureTitle}>Multi-AI</Text><Text style={styles.featureCaption}>Premium</Text></View>
         </View>
         <Text style={styles.version}>✦ BADBOY AI  •  V1.0.0 ✦</Text>
         <Text style={styles.footerTagline}>Built for the Real Power Users…</Text>
@@ -131,8 +138,8 @@ export default function OwnerLoginScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#07030d' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#07030d' },
-  scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 18, paddingTop: 28, paddingBottom: 28, gap: 18 },
-  hero: { minHeight: 286, width: '100%', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: 16, paddingTop: 22, overflow: 'hidden', borderRadius: 20, borderWidth: 1.5, borderColor: '#8b2cff', shadowColor: '#a020f0', shadowOpacity: 0.45, shadowRadius: 18, elevation: 8 },
+  scroll: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 18, paddingTop: 28, paddingBottom: 28, gap: 18 },
+  hero: { minHeight: 286, width: '100%', maxWidth: 520, alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: 16, paddingTop: 22, overflow: 'hidden', borderRadius: 20, borderWidth: 1.5, borderColor: '#8b2cff', shadowColor: '#a020f0', shadowOpacity: 0.45, shadowRadius: 18, elevation: 8 },
   heroArtworkImage: { borderRadius: 18 },
   heroOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(5,2,12,0.18)' },
   orbitOuter: { width: 142, height: 142, borderRadius: 71, borderWidth: 2, borderColor: '#8b2cff', alignItems: 'center', justifyContent: 'center', shadowColor: '#a020f0', shadowOpacity: 0.9, shadowRadius: 22, elevation: 12, backgroundColor: '#160923' },
@@ -142,7 +149,7 @@ const styles = StyleSheet.create({
   brand: { color: '#ffffff', fontSize: 42, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.8, textShadowColor: '#8b2cff', textShadowRadius: 15 },
   brandAccent: { color: '#ff315e' },
   tagline: { color: '#f1dfff', fontSize: 13, fontWeight: '800', letterSpacing: 1.2, marginTop: 2 },
-  loginCard: { borderWidth: 1.5, borderColor: '#a52bff', borderRightColor: '#ff315e', borderRadius: 23, padding: 19, backgroundColor: '#100818', gap: 12, shadowColor: '#8b2cff', shadowOpacity: 0.32, shadowRadius: 18, elevation: 8 },
+  loginCard: { width: '100%', maxWidth: 520, borderWidth: 1.5, borderColor: '#a52bff', borderRightColor: '#ff315e', borderRadius: 23, padding: 19, backgroundColor: '#100818', gap: 12, shadowColor: '#8b2cff', shadowOpacity: 0.32, shadowRadius: 18, elevation: 8 },
   lockBadge: { width: 48, height: 48, borderRadius: 15, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', backgroundColor: '#251039', borderWidth: 1.5, borderColor: '#d946ef', marginTop: -40 },
   lockGlyph: { color: '#ffffff', fontSize: 25, fontWeight: '900' },
   title: { color: '#ffffff', fontSize: 27, fontWeight: '900', textAlign: 'center', letterSpacing: 1 },
@@ -167,8 +174,9 @@ const styles = StyleSheet.create({
   warningIcon: { width: 29, height: 29, borderRadius: 15, overflow: 'hidden', textAlign: 'center', textAlignVertical: 'center', color: '#ffffff', backgroundColor: '#e52b50', fontSize: 20, fontWeight: '900' },
   warningTitle: { color: '#ffffff', fontWeight: '800', fontSize: 13 },
   warningText: { color: '#ff9aaa', fontSize: 12, lineHeight: 17, marginTop: 2 },
-  features: { flexDirection: 'row', gap: 7 },
+  features: { width: '100%', maxWidth: 520, flexDirection: 'row', gap: 7 },
   feature: { flex: 1, minHeight: 82, borderWidth: 1, borderColor: '#8b2cff', borderRadius: 13, backgroundColor: '#11081b', alignItems: 'center', justifyContent: 'center', padding: 5 },
+  featureCompact: { flexBasis: '47%', minHeight: 76 },
   featureIcon: { color: '#e879f9', fontSize: 20, fontWeight: '900' },
   featureTitle: { color: '#ffffff', fontSize: 10, fontWeight: '800', marginTop: 4 },
   featureCaption: { color: '#c7a6d9', fontSize: 9 },

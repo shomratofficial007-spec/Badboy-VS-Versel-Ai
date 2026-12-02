@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { useOwnerAuth } from '@/context/OwnerAuthContext';
 import { getOwnerRouteRedirect } from '@/lib/assistant/ownerAuth';
+import { shouldUseCompactLayout } from '@/lib/assistant/responsiveLayout';
 
 const items = [
   { name: 'index', label: 'চ্যাট', icon: 'message-circle' as const, route: '/(tabs)' },
@@ -23,8 +24,8 @@ function TopNavigation() {
   const pathname = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const compact = width < 360;
+  const { width, fontScale } = useWindowDimensions();
+  const compact = shouldUseCompactLayout(width, fontScale);
 
   return (
     <View

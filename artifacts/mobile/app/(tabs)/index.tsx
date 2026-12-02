@@ -6,6 +6,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Alert,
   Animated,
   FlatList,
@@ -21,6 +22,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { BadboyLogo } from '@/components/BadboyLogo';
@@ -34,7 +36,7 @@ import {
 import { useAssistant } from '@/context/AssistantContext';
 import { useOwnerAuth } from '@/context/OwnerAuthContext';
 import { isOwnerLoginRequiredError } from '@/lib/assistant/ownerAuth';
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
+import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { deleteAttachment, searchAgentMemory, streamAgenticReply, streamReply, transcribeRecordedAudio, uploadAgentAttachment, type AgenticAttachmentInput, type AgentRouteStatus, type AgentStageStatus } from '@/lib/assistant/api';
 import {
   dictateOnce,
@@ -46,10 +48,15 @@ import {
   shouldStopVoiceRecordingForSilence,
   toggleQuickVoiceLanguage,
   updateVoiceRecordingLifecycle,
-  VOICE_SILENCE_THRESHOLD_DBFS,
+  isVoiceActivityFrame,
+  updateVoiceActivityWindow,
 } from '@/lib/assistant/voice';
 import type { ChatMessage } from '@/lib/assistant/types';
 import { useColors } from '@/hooks/useColors';
+import { isNearLatestMessageList } from '@/lib/assistant/chatHistoryScroll';
+import { getResponsiveScale, shouldUseCompactLayout } from '@/lib/assistant/responsiveLayout';
+import { getComposerPrimaryAction } from '@/lib/assistant/composerActions';
+import { dismissKeyboardOnBack } from '@/lib/assistant/keyboardBehavior';
 import { getOfflineWakeWordStatus, startOfflineWakeWord, stopOfflineWakeWord, subscribeToWakeWord, subscribeToWakeWordStatus } from '@/lib/assistant/wakeWord';
 import { getActiveCustomSkillContext } from '@/lib/assistant/skillStorage';
 import { loadEnabledPluginIds } from '@/lib/assistant/pluginStorage';
@@ -58,19 +65,27 @@ import { createStreamChunkBuffer } from '@/lib/assistant/streamChunkBuffer';
 import { createChatLatencyTracker } from '@/lib/assistant/chatLatencyMetrics';
 import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryContext';
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
-import { readVisibleScreenText } from '@/lib/assistant/jarvis';
+import { readVisibleScreenText, setFloatingAssistantStatus, showFloatingAssistant, subscribeToFloatingAssistantStop } from '@/lib/assistant/jarvis';
 import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
 import {
   shouldAutoSubmitVoiceTranscript,
   shouldContinueVoiceConversation,
   shouldContinueVoiceSession,
+  shouldSpeakAssistantReply,
   shouldExpireWakeWordFollowup,
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
+  VOICE_STANDBY_NOTIFICATION_TEXT,
+  isVoiceTranscriptEligibleForAutoSubmit,
 } from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
   ...RecordingPresets.HIGH_QUALITY,
+  // Android VOICE_COMMUNICATION asks the platform to use AEC/AGC when available.
+  android: {
+    ...RecordingPresets.HIGH_QUALITY.android,
+    audioSource: 'voice_communication' as const,
+  },
   isMeteringEnabled: true,
 };
 
@@ -104,6 +119,9 @@ function newMessage(role: ChatMessage['role'], content = ''): ChatMessage {
 
 export default function ChatScreen() {
   const colors = useColors();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const compactLayout = shouldUseCompactLayout(windowWidth, fontScale);
+  const responsiveScale = getResponsiveScale(windowWidth);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const routeParams = useLocalSearchParams<{ screen_context?: string | string[] }>();
@@ -117,8 +135,27 @@ export default function ChatScreen() {
   const [improving, setImproving] = useState(false);
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
-  const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | null>(null);
-  const voiceMode = settings.autoSpeakReplies;
+  const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | 'live' | null>(null);
+  const [voiceStandbyOffline, setVoiceStandbyOffline] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
+  const keyboardVisibleRef = useRef(false);
+
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
+      keyboardVisibleRef.current = true;
+    });
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardVisibleRef.current = false;
+    });
+    const backSubscription = BackHandler.addEventListener('hardwareBackPress', () =>
+      dismissKeyboardOnBack(keyboardVisibleRef.current, () => Keyboard.dismiss()),
+    );
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+      backSubscription.remove();
+    };
+  }, []);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [wakeDetected, setWakeDetected] = useState(false);
   const [selectedLang, setSelectedLang] = useState<string>(settings.voiceLanguage);
@@ -128,8 +165,13 @@ export default function ChatScreen() {
   const [agentRouteStatus, setAgentRouteStatus] = useState<AgentRouteStatus | null>(null);
   const [agentStageStatus, setAgentStageStatus] = useState<AgentStageStatus | null>(null);
   const [awaitingSongName, setAwaitingSongName] = useState(false);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
+  const isNearLatestMessageRef = useRef(true);
   const stopDictationRef = useRef<(() => void) | null>(null);
+  const voiceConfidenceRef = useRef<number | null>(null);
+  const voiceTranscriptSubmittedRef = useRef(false);
+  const sendMessageRef = useRef<(rawText: string) => Promise<boolean>>(async () => false);
   const audioRecorder = useAudioRecorder(VOICE_RECORDING_OPTIONS);
   const audioRecorderState = useAudioRecorderState(audioRecorder, 250);
   const audioRecordingStartedRef = useRef(false);
@@ -138,12 +180,16 @@ export default function ChatScreen() {
   const voiceCaptureStartingRef = useRef(false);
   const speechDetectedRef = useRef(false);
   const lastVoiceActivityAtRef = useRef(0);
+  const voiceActivityFramesRef = useRef(0);
+  const voiceActivityWindowStartedAtRef = useRef(0);
   const voiceSessionActiveRef = useRef(false);
-  const voiceSessionModeRef = useRef<'wake' | 'manual' | null>(null);
+  const voiceSessionModeRef = useRef<'wake' | 'manual' | 'live' | null>(null);
+  const suppressAutoSpeakForNextReplyRef = useRef(false);
   const wakeFollowupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wakeFollowupTokenRef = useRef(0);
   const wakeResumePromiseRef = useRef<Promise<void> | null>(null);
   const wakeWordAllowedRef = useRef(false);
+  const microphonePermissionDeniedRef = useRef(false);
   wakeWordAllowedRef.current = Platform.OS === 'android' && settings.voiceProcessingConsent && settings.wakeWordEnabled && settings.voiceInputEnabled;
 
   useEffect(() => {
@@ -176,7 +222,7 @@ export default function ChatScreen() {
   const corePulse = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    if (listening || busy) {
+    if (busy || speakingMessageId) {
       const visualizerLoop = Animated.loop(
         Animated.parallel([
           Animated.sequence([
@@ -210,10 +256,25 @@ export default function ChatScreen() {
       barAnim4.setValue(14);
       corePulse.setValue(1);
     }
-  }, [listening, busy, barAnim1, barAnim2, barAnim3, barAnim4, corePulse]);
+  }, [listening, busy, speakingMessageId, barAnim1, barAnim2, barAnim3, barAnim4, corePulse]);
+
+  useEffect(() => {
+    if (!listening) return;
+    const meter = audioRecorderState.metering;
+    const level = typeof meter === 'number' && Number.isFinite(meter)
+      ? Math.max(0, Math.min(1, (meter + 45) / 25))
+      : 0;
+    Animated.parallel([
+      Animated.timing(barAnim1, { toValue: 6 + level * 30, duration: 120, useNativeDriver: false }),
+      Animated.timing(barAnim2, { toValue: 8 + level * 24, duration: 120, useNativeDriver: false }),
+      Animated.timing(barAnim3, { toValue: 6 + level * 34, duration: 120, useNativeDriver: false }),
+      Animated.timing(barAnim4, { toValue: 8 + level * 27, duration: 120, useNativeDriver: false }),
+      Animated.timing(corePulse, { toValue: 1 + level * 0.2, duration: 120, useNativeDriver: true }),
+    ]).start();
+  }, [listening, audioRecorderState.metering, barAnim1, barAnim2, barAnim3, barAnim4, corePulse]);
 
   const speakVoiceReply = useCallback(async (text: string) => {
-    if (!settings.voiceOutputEnabled || !voiceSessionActiveRef.current || !text.trim()) return;
+    if (!shouldSpeakAssistantReply(voiceSessionActiveRef.current, settings.voiceOutputEnabled) || !text.trim()) return;
     await new Promise<void>((resolve) => {
       const started = speak(text, selectedLang, {
         onDone: () => resolve(),
@@ -224,7 +285,11 @@ export default function ChatScreen() {
   }, [selectedLang, settings.voiceIdentifier, settings.voiceOutputEnabled]);
 
   const resumeWakeWord = useCallback(async () => {
-    if (!voiceSessionActiveRef.current || voiceSessionModeRef.current === 'manual') return;
+    if (!voiceSessionActiveRef.current || voiceSessionModeRef.current !== null) return;
+    if (microphonePermissionDeniedRef.current) {
+      voiceSessionActiveRef.current = false;
+      return;
+    }
     // Recording completion and sendMessage can both request a resume. Share one
     // in-flight operation so they cannot race two native service starts.
     if (wakeResumePromiseRef.current) {
@@ -297,14 +362,60 @@ export default function ChatScreen() {
     }
   }, []);
 
-  const setVoiceSession = useCallback((mode: 'wake' | 'manual' | null) => {
+  const setVoiceSession = useCallback((mode: 'wake' | 'manual' | 'live' | null) => {
     voiceSessionModeRef.current = mode;
     setVoiceSessionMode(mode);
+    if (mode !== null) setVoiceStandbyOffline(false);
     voiceSessionActiveRef.current = mode !== null;
     clearWakeFollowupTimer();
   }, [clearWakeFollowupTimer]);
 
-  const startVoiceCapture = useCallback(async (mode: 'wake' | 'manual') => {
+  const ensureVoiceMicrophonePermission = useCallback(async () => {
+    const currentPermission = await getRecordingPermissionsAsync();
+    if (currentPermission.granted) {
+      microphonePermissionDeniedRef.current = false;
+      return true;
+    }
+
+    const proceed = await new Promise<boolean>((resolve) => {
+      Alert.alert(
+        'মাইক্রোফোন অনুমতি প্রয়োজন',
+        'ভয়েস টাইপিং, Live Voice Conversation এবং Hey Badboy wake-word চালাতে Badboy AI-কে মাইক্রোফোন ব্যবহার করতে হবে। রেকর্ড করা কথা ট্রান্সক্রিপশনের জন্য পাঠানো হবে; Hey Badboy-এর offline detection ফোনেই চলে।',
+        [
+          { text: 'এখন নয়', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'অনুমতি দিন', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+    if (!proceed) {
+      microphonePermissionDeniedRef.current = true;
+      setError('মাইক্রোফোন অনুমতি ছাড়া Voice Input চালানো যাবে না।');
+      return false;
+    }
+
+    const permission = await requestRecordingPermissionsAsync();
+    if (permission.granted) {
+      microphonePermissionDeniedRef.current = false;
+      return true;
+    }
+
+    microphonePermissionDeniedRef.current = true;
+    setError('মাইক্রোফোন অনুমতি দেওয়া হয়নি। Android App Info থেকে Microphone permission চালু করুন।');
+    if (!permission.canAskAgain) {
+      Alert.alert(
+        'Microphone permission বন্ধ',
+        'Android আর permission dialog দেখাবে না। App Info খুলে Microphone permission Allow করুন।',
+        [
+          { text: 'পরে', style: 'cancel' },
+          { text: 'App Info খুলুন', onPress: () => { void Linking.openSettings().catch(() => setError('Android App Info খোলা যায়নি।')); } },
+        ],
+      );
+    }
+    return false;
+  }, []);
+
+  const startVoiceCapture = useCallback(async (mode: 'wake' | 'manual' | 'live') => {
     if (!shouldContinueVoiceConversation(mode, voiceSessionActiveRef.current) || voiceSessionModeRef.current !== mode) return;
     if (
       voiceCaptureStartingRef.current ||
@@ -316,18 +427,72 @@ export default function ChatScreen() {
     voiceCaptureStartingRef.current = true;
     clearWakeFollowupTimer();
     try {
-      if (mode === 'manual') {
+      if (mode !== 'wake') {
         // The offline wake listener owns an AudioRecord; stop it before the
         // conversation recorder opens so only one component owns the mic.
         await stopOfflineWakeWord().catch(() => undefined);
       }
-      const permission = await requestRecordingPermissionsAsync();
-      if (!permission.granted) throw new Error(getVoiceErrorMessage('permission_denied'));
+      const permissionGranted = await ensureVoiceMicrophonePermission();
+      if (!permissionGranted) throw new Error(getVoiceErrorMessage('permission_denied'));
+      if (Platform.OS === 'android' && isDictationAvailable()) {
+        // Android SpeechRecognizer is the single microphone owner in this path.
+        // It supplies partial transcripts and its platform VAD; do not open Expo AudioRecorder too.
+        voiceConfidenceRef.current = null;
+        voiceTranscriptSubmittedRef.current = false;
+        setLiveTranscript('');
+        setListening(true);
+        setError(null);
+        stopDictationRef.current = dictateOnce({
+          lang: selectedLang,
+          continuous: mode === 'live',
+          onConfidence: (confidence) => { voiceConfidenceRef.current = confidence; },
+          onTranscript: (transcript, isFinal) => {
+            const cleanTranscript = transcript.trim().slice(0, 4000);
+            if (!cleanTranscript) return;
+            setLiveTranscript(cleanTranscript);
+            if (!isFinal) return;
+            setDraft(cleanTranscript);
+            const activeMode = voiceSessionModeRef.current;
+            if (!shouldAutoSubmitVoiceTranscript(settings.autoSubmitVoice, activeMode)) return;
+            if (!isVoiceTranscriptEligibleForAutoSubmit(cleanTranscript, voiceConfidenceRef.current)) {
+              setError('কথার confidence নিশ্চিত নয়। Transcript যাচাই করে Send চাপুন।');
+              return;
+            }
+            voiceTranscriptSubmittedRef.current = true;
+            // Release the continuous recognizer before chat/TTS processing. The
+            // sendMessage lifecycle starts a fresh live capture after the reply,
+            // preventing overlapping recognizers and assistant-audio feedback.
+            if (activeMode === 'live') stopDictationRef.current?.();
+            void sendMessageRef.current(cleanTranscript).then((sent) => {
+              if (sent) return;
+              voiceTranscriptSubmittedRef.current = false;
+              if (voiceSessionActiveRef.current) {
+                setVoiceSession(null);
+                voiceSessionActiveRef.current = true;
+                void resumeWakeWord();
+              }
+            });
+          },
+          onError: (errorType) => { setError(getVoiceErrorMessage(errorType)); },
+          onDone: () => {
+            setListening(false);
+            stopDictationRef.current = null;
+            setLiveTranscript('');
+            if (voiceTranscriptSubmittedRef.current || !voiceSessionActiveRef.current) return;
+            if (voiceSessionModeRef.current) setVoiceSession(null);
+            voiceSessionActiveRef.current = true;
+            void resumeWakeWord();
+          },
+        });
+        return;
+      }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await audioRecorder.prepareToRecordAsync();
       transcriptionInFlightRef.current = false;
       speechDetectedRef.current = false;
       lastVoiceActivityAtRef.current = 0;
+      voiceActivityFramesRef.current = 0;
+      voiceActivityWindowStartedAtRef.current = 0;
       audioRecordingStartedRef.current = true;
       audioRecorder.record({ forDuration: VOICE_MAX_RECORDING_MS / 1000 });
       setError(null);
@@ -371,7 +536,7 @@ export default function ChatScreen() {
     } finally {
       voiceCaptureStartingRef.current = false;
     }
-  }, [audioRecorder, clearWakeFollowupTimer, resumeWakeWord, setVoiceSession]);
+  }, [audioRecorder, clearWakeFollowupTimer, ensureVoiceMicrophonePermission, resumeWakeWord, selectedLang, settings.autoSubmitVoice, setVoiceSession]);
 
   const pickChatAttachment = useCallback(async () => {
     if (attachmentBusy || (pendingAttachments?.length ?? 0) >= 4) return;
@@ -591,23 +756,14 @@ export default function ChatScreen() {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
         if (activeMode && !voiceTurnFinalizingRef.current && shouldContinueVoiceSession(activeMode, settings.autoSubmitVoice)) await startVoiceCapture(activeMode);
-      } else if (voiceMode && settings.voiceOutputEnabled && answer.content.trim()) {
-        await new Promise<void>((resolve) => {
-          setSpeakingMessageId(answer.id);
-          const started = speak(answer.content, selectedLang, {
-            onDone: () => { setSpeakingMessageId(null); resolve(); },
-            onError: () => {
-              setSpeakingMessageId(null);
-              setError('উত্তরটি শোনানো যায়নি। আবার চেষ্টা করুন।');
-              resolve();
-            },
-          }, settings.voiceIdentifier);
-          if (!started) { setSpeakingMessageId(null); resolve(); }
-        });
+      } else if (suppressAutoSpeakForNextReplyRef.current) {
+        suppressAutoSpeakForNextReplyRef.current = false;
       }
     }
     return true;
-  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, startVoiceCapture, voiceMode]);
+  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, startVoiceCapture]);
+
+  sendMessageRef.current = sendMessage;
 
   const requestImprovement = useCallback(async () => {
     const lastUserMessage = [...messages].reverse().find((item) => item.role === 'user');
@@ -655,8 +811,9 @@ export default function ChatScreen() {
       if (audioRecorder.isRecording) await audioRecorder.stop();
       recordingUri = audioRecorder.uri;
       if (!recordingUri) throw new Error('অডিও রেকর্ডিং সম্পূর্ণ হয়নি। আবার চেষ্টা করুন।');
+      if (!speechDetectedRef.current && voiceSessionModeRef.current !== null) throw new Error('পর্যাপ্ত স্পষ্ট কণ্ঠ শনাক্ত হয়নি। মাইক্রোফোনের কাছে থেকে আবার বলুন।');
 
-      const transcript = await transcribeRecordedAudio(recordingUri, selectedLang);
+      const transcript = await transcribeRecordedAudio(recordingUri);
       if (!transcript.trim()) throw new Error('কোনো কথা শনাক্ত করা যায়নি। আবার চেষ্টা করুন।');
       await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
       setListening(false);
@@ -696,7 +853,7 @@ export default function ChatScreen() {
         await resumeWakeWord();
       }
     }
-  }, [audioRecorder, resumeWakeWord, selectedLang, sendMessage, setVoiceSession, settings.autoSubmitVoice, startVoiceCapture]);
+  }, [audioRecorder, resumeWakeWord, sendMessage, setVoiceSession, settings.autoSubmitVoice, startVoiceCapture]);
 
   useEffect(() => {
     if (!updateVoiceRecordingLifecycle(
@@ -707,12 +864,34 @@ export default function ChatScreen() {
     if (typeof meter !== 'number' || !Number.isFinite(meter)) return;
 
     const now = Date.now();
-    if (meter > VOICE_SILENCE_THRESHOLD_DBFS) {
-      if (wakeFollowupTimerRef.current) { clearTimeout(wakeFollowupTimerRef.current); wakeFollowupTimerRef.current = null; }
-      speechDetectedRef.current = true;
-      lastVoiceActivityAtRef.current = now;
+    if (isVoiceActivityFrame(meter)) {
+      if (speechDetectedRef.current) {
+        if (wakeFollowupTimerRef.current) {
+          clearTimeout(wakeFollowupTimerRef.current);
+          wakeFollowupTimerRef.current = null;
+        }
+        lastVoiceActivityAtRef.current = now;
+      } else {
+        const activityWindow = updateVoiceActivityWindow(
+          meter,
+          now,
+          voiceActivityFramesRef.current,
+          voiceActivityWindowStartedAtRef.current,
+        );
+        voiceActivityFramesRef.current = activityWindow.frameCount;
+        voiceActivityWindowStartedAtRef.current = activityWindow.startedAt;
+        if (activityWindow.confirmed) {
+          if (wakeFollowupTimerRef.current) {
+            clearTimeout(wakeFollowupTimerRef.current);
+            wakeFollowupTimerRef.current = null;
+          }
+          speechDetectedRef.current = true;
+          lastVoiceActivityAtRef.current = now;
+        }
+      }
       return;
     }
+    // updateVoiceActivityWindow resets pre-speech confirmation on every silent frame.
     if (shouldStopVoiceRecordingForSilence(
       meter,
       speechDetectedRef.current,
@@ -827,14 +1006,9 @@ export default function ChatScreen() {
     const base = draft;
     stopDictationRef.current = dictateOnce({
       lang: selectedLang,
-      onTranscript: (text, isFinal) => {
+      onTranscript: (text) => {
         const combined = base ? `${base} ${text}`.trim() : text.trim();
         setDraft(combined.slice(0, 4000));
-        if (isFinal && text.trim() && settings.autoSubmitVoice) {
-          const finalText = text.trim().slice(0, 4000);
-          setDraft(finalText);
-          setTimeout(() => { void sendMessage(finalText); }, 0);
-        }
       },
       onWakeWordDetected: () => setWakeDetected(true),
       onError: (errType) => setError(getVoiceErrorMessage(errType)),
@@ -849,14 +1023,66 @@ export default function ChatScreen() {
     finishRecordedVoice,
     listening,
     selectedLang,
-    sendMessage,
     settings.voiceProcessingConsent,
     settings.voiceInputEnabled,
-    settings.autoSubmitVoice,
     resumeWakeWord,
     setVoiceSession,
     startVoiceCapture,
   ]);
+
+  const stopActiveVoiceSession = useCallback(async () => {
+    setVoiceSession(null);
+    setVoiceStandbyOffline(true);
+    voiceSessionActiveRef.current = false;
+    if (busy) suppressAutoSpeakForNextReplyRef.current = true;
+    stopSpeaking();
+    setSpeakingMessageId(null);
+    stopDictationRef.current?.();
+    stopDictationRef.current = null;
+
+    if (audioRecordingStartedRef.current) {
+      await finishRecordedVoice();
+    }
+    setListening(false);
+    await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
+    // Closing the conversation must leave the low-power Hey Badboy listener
+    // available so the user can reactivate the floating voice experience.
+    voiceSessionActiveRef.current = true;
+    await resumeWakeWord();
+  }, [busy, finishRecordedVoice, resumeWakeWord, setVoiceSession]);
+
+  useEffect(() => {
+    const subscription = subscribeToFloatingAssistantStop(() => {
+      void stopActiveVoiceSession();
+    });
+    return () => subscription.remove();
+  }, [stopActiveVoiceSession]);
+
+  const toggleLiveVoiceConversation = useCallback(async () => {
+    const sessionActive =
+      voiceSessionModeRef.current !== null ||
+      listening ||
+      transcribing ||
+      Boolean(speakingMessageId);
+    if (sessionActive) {
+      await stopActiveVoiceSession();
+      return;
+    }
+
+    if (Platform.OS === 'web') {
+      setError('Live Voice Conversation বর্তমানে Android অ্যাপে উপলভ্য।');
+      return;
+    }
+
+    if (!settings.voiceOutputEnabled) {
+      setError('Live Voice Conversation চালাতে Settings থেকে Voice Output চালু করুন।');
+      return;
+    }
+
+    setVoiceSession('live');
+    setWakeDetected(false);
+    await toggleVoice();
+  }, [listening, settings.voiceOutputEnabled, setVoiceSession, speakingMessageId, stopActiveVoiceSession, toggleVoice, transcribing]);
 
   // Android foreground microphone service is started only after voice consent and permission.
   const wakeHandoffRef = useRef(false);
@@ -871,6 +1097,9 @@ export default function ChatScreen() {
       wakeHandoffRef.current = true;
       setVoiceSession('wake');
       setWakeDetected(true);
+      if (settings.floatingAssistantEnabled) {
+        void showFloatingAssistant().catch(() => undefined);
+      }
       void stopOfflineWakeWord().finally(() => {
         if (active) void toggleVoiceRef.current();
         setTimeout(() => { wakeHandoffRef.current = false; }, 1800);
@@ -882,8 +1111,8 @@ export default function ChatScreen() {
         setError(status.message ?? 'Hey Badboy-এর wake listener বন্ধ হয়ে গেছে।');
       }
     });
-    void requestRecordingPermissionsAsync().then((permission) => {
-      if (!active || !permission.granted) return;
+    void ensureVoiceMicrophonePermission().then((permissionGranted) => {
+      if (!active || !permissionGranted) return;
       return startOfflineWakeWord().then((status) => {
         if (status.state === 'error') setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
       });
@@ -897,7 +1126,7 @@ export default function ChatScreen() {
       statusSubscription.remove();
       void stopOfflineWakeWord().catch(() => undefined);
     };
-  }, [settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
+  }, [ensureVoiceMicrophonePermission, settings.floatingAssistantEnabled, settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
 
   const captureCurrentScreen = useCallback(async () => {
     try {
@@ -1056,19 +1285,43 @@ export default function ChatScreen() {
   };
 
   const getStatusText = () => {
+    if (voiceStandbyOffline) return 'Badboy AI Offline';
     if (transcribing) return 'কথা লেখা হচ্ছে…';
-    if (listening) return wakeDetected ? 'Oi Badboy সনাক্ত হয়েছে!' : 'কথা বলুন…';
+    if (listening) return wakeDetected ? 'Hey Badboy সনাক্ত হয়েছে!' : 'শুনছি…';
+    if (speakingMessageId) return 'Badboy বলছে…';
     if (busy) return 'Badboy ভাবছে…';
+    if (voiceSessionMode === 'wake' || voiceSessionMode === 'live') return 'লাইভ ভয়েস চালু · কথা বলুন';
     if (!settings.onlineAI) return 'অফলাইন মোড';
     return 'Badboy প্রস্তুত';
   };
 
   const getStatusColor = () => {
-    if (listening || transcribing) return colors.primary;
-    if (busy) return '#f59e0b';
+    if (listening || transcribing || speakingMessageId) return colors.primary;
+    if (busy || voiceSessionMode === 'wake' || voiceSessionMode === 'live') return '#f59e0b';
     if (!settings.onlineAI) return colors.destructive;
     return colors.secondaryForeground;
   };
+
+  const floatingVoiceStatus = voiceStandbyOffline
+    ? VOICE_STANDBY_NOTIFICATION_TEXT
+    : transcribing
+    ? 'কথা লেখা হচ্ছে…'
+    : listening && liveTranscript
+      ? `শুনছি: ${liveTranscript}`
+      : listening
+        ? 'শুনছি…'
+      : speakingMessageId
+        ? 'বলছি…'
+        : busy
+          ? 'ভাবছি…'
+          : voiceSessionMode === 'wake' || voiceSessionMode === 'live'
+            ? 'লাইভ ভয়েস চালু · কথা বলুন'
+            : 'Badboy প্রস্তুত';
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !settings.floatingAssistantEnabled) return;
+    void setFloatingAssistantStatus(floatingVoiceStatus).catch(() => undefined);
+  }, [floatingVoiceStatus, settings.floatingAssistantEnabled]);
 
   const openYouTubeUrl = async (webUrl: string, appUrl: string) => {
     try {
@@ -1174,6 +1427,7 @@ export default function ChatScreen() {
         style={[
           styles.header,
           {
+            paddingHorizontal: compactLayout ? 8 : 14,
             paddingTop: 8,
             backgroundColor: colors.card,
             borderBottomColor: colors.border,
@@ -1486,9 +1740,19 @@ export default function ChatScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderMessage}
           inverted
-          contentContainerStyle={styles.messageList}
+          contentContainerStyle={[styles.messageList, { paddingHorizontal: compactLayout ? 10 : 16 }]}
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}
+          onScroll={({ nativeEvent }) => {
+            const nearLatest = isNearLatestMessageList(nativeEvent.contentOffset.y);
+            isNearLatestMessageRef.current = nearLatest;
+            setShowJumpToLatest(!nearLatest);
+          }}
+          scrollEventThrottle={16}
+          onContentSizeChange={() => {
+            if (isNearLatestMessageRef.current) {
+              listRef.current?.scrollToOffset({ offset: 0, animated: true });
+            }
+          }}
           ListFooterComponent={
             settings.autoImprove && settings.onlineAI ? (
               <Pressable
@@ -1503,6 +1767,35 @@ export default function ChatScreen() {
           }
         />
       )}
+
+      {showJumpToLatest ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="সর্বশেষ বার্তায় ফিরে যান"
+          onPress={() => {
+            isNearLatestMessageRef.current = true;
+            setShowJumpToLatest(false);
+            listRef.current?.scrollToOffset({ offset: 0, animated: true });
+          }}
+          style={{
+            alignSelf: 'flex-end',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            marginHorizontal: 14,
+            marginBottom: 6,
+            paddingHorizontal: 12,
+            paddingVertical: 7,
+            borderRadius: 18,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+          }}
+        >
+          <Feather name="arrow-down" size={13} color={colors.primary} />
+          <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '600' }}>সর্বশেষ বার্তা</Text>
+        </Pressable>
+      ) : null}
 
       {agentStageStatus ? (
         <View style={{ paddingHorizontal: 14, paddingBottom: 5 }}>
@@ -1550,6 +1843,10 @@ export default function ChatScreen() {
           {
             borderColor: colors.border,
             backgroundColor: colors.card,
+            marginHorizontal: compactLayout ? 6 : 12,
+            gap: compactLayout ? 4 : 6,
+            minHeight: 52 * responsiveScale,
+            maxHeight: Math.min(220, 130 * Math.max(1, fontScale)),
             marginBottom:
               Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 8) + 16,
           },
@@ -1587,37 +1884,53 @@ export default function ChatScreen() {
           multiline
           maxLength={4000}
           returnKeyType="default"
-          style={[styles.input, { color: colors.foreground }]}
+          style={[styles.input, { color: colors.foreground, maxHeight: Math.min(180, 110 * Math.max(1, fontScale)) }]}
           accessibilityLabel="আপনার প্রশ্ন"
         />
         <Pressable
           onPress={() => void toggleVoice()}
           accessibilityRole="button"
-          accessibilityLabel={transcribing ? 'কথা রূপান্তর হচ্ছে' : voiceSessionMode === 'manual' || listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
-          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent}
-          style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' ? colors.primary : colors.secondary, opacity: transcribing ? 0.65 : 1 }]}
+          accessibilityLabel={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'লাইভ ভয়েস কথোপকথন চলছে' : transcribing ? 'কথা রূপান্তর হচ্ছে' : voiceSessionMode === 'manual' || listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
+          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || voiceSessionMode === 'wake' || voiceSessionMode === 'live'}
+          style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primary : colors.secondary, opacity: transcribing || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 0.45 : 1 }]}
         >
-          {listening || transcribing || voiceSessionMode === 'manual'
+          {listening || transcribing || voiceSessionMode === 'manual' || voiceSessionMode === 'wake' || voiceSessionMode === 'live'
             ? <Feather name="mic-off" size={18} color={colors.primaryForeground} />
             : <Feather name="mic" size={18} color={colors.foreground} />}
         </Pressable>
-        <Pressable
-          onPress={() => updateSettings({ autoSpeakReplies: !voiceMode })}
-          accessibilityRole="button"
-          accessibilityLabel={voiceMode ? 'স্বয়ংক্রিয় ভয়েস উত্তর বন্ধ করুন' : 'স্বয়ংক্রিয় ভয়েস উত্তর চালু করুন'}
-          style={[styles.roundButton, { backgroundColor: voiceMode ? colors.primary : colors.secondary }]}
-        >
-          <Feather name="headphones" size={18} color={voiceMode ? colors.primaryForeground : colors.foreground} />
-        </Pressable>
-        <Pressable
-          onPress={() => void sendMessage(draft)}
-          disabled={(!draft.trim() && !(pendingAttachments?.length ?? 0)) || busy || attachmentBusy}
-          accessibilityRole="button"
-          accessibilityLabel="পাঠান"
-          style={[styles.roundButton, { backgroundColor: colors.primary, opacity: (!draft.trim() && !(pendingAttachments?.length ?? 0)) || busy || attachmentBusy ? 0.4 : 1 }]}
-        >
-          {busy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="arrow-up" size={20} color={colors.primaryForeground} />}
-        </Pressable>
+        {getComposerPrimaryAction(draft, pendingAttachments?.length ?? 0) === 'send' ? (
+          <>
+          <Pressable
+            onPress={() => void sendMessage(draft)}
+            disabled={busy || attachmentBusy}
+            accessibilityRole="button"
+            accessibilityLabel="পাঠান"
+            style={[styles.roundButton, { backgroundColor: colors.primary, opacity: busy || attachmentBusy ? 0.4 : 1 }]}
+          >
+            {busy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="arrow-up" size={20} color={colors.primaryForeground} />}
+          </Pressable>
+          {voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? (
+            <Pressable
+              onPress={() => void toggleLiveVoiceConversation()}
+              accessibilityRole="button"
+              accessibilityLabel="লাইভ ভয়েস কথোপকথন বন্ধ করুন"
+              style={[styles.roundButton, { backgroundColor: colors.primary }]}
+            >
+              <Feather name="phone-off" size={18} color={colors.primaryForeground} />
+            </Pressable>
+          ) : null}
+          </>
+        ) : (
+          <Pressable
+            onPress={() => void toggleLiveVoiceConversation()}
+            accessibilityRole="button"
+            accessibilityLabel={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
+            disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake' && voiceSessionMode !== 'live') || (listening && voiceSessionMode === 'manual')}
+            style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake' && voiceSessionMode !== 'live') || (listening && voiceSessionMode === 'manual') ? 0.45 : 1 }]}
+          >
+            <Feather name={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'phone-off' : 'headphones'} size={18} color={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primaryForeground : colors.foreground} />
+          </Pressable>
+        )}
       </View>
     </KeyboardAvoidingView>
   );

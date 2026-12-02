@@ -1,9 +1,12 @@
 export const WAKE_WORD_FOLLOWUP_TIMEOUT_MS = 25_000;
 
+/** Exact offline/standby notification shown after the user closes a voice session. */
+export const VOICE_STANDBY_NOTIFICATION_TEXT = "Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’।";
+
 /** Safety cap for a single spoken turn; continuous sessions start a fresh turn afterwards. */
 export const VOICE_MAX_RECORDING_MS = 120_000;
 
-export type VoiceConversationMode = 'wake' | 'manual' | null;
+export type VoiceConversationMode = 'wake' | 'manual' | 'live' | null;
 
 /** Manual voice stays open until the user stops it; wake-word follow-up expires only before speech starts. */
 export function shouldExpireWakeWordFollowup(
@@ -22,21 +25,68 @@ export function shouldContinueVoiceConversation(
 }
 
 /**
- * Wake-word conversation must submit every turn so the assistant can answer.
- * Manual dictation obeys the user's auto-submit setting: when it is off the
- * transcript stays in the draft and the microphone session ends.
+ * Manual dictation always remains editable in the composer until the user sends it.
+ * Wake-word turns follow the auto-submit setting; explicit live sessions submit continuously.
  */
 export function shouldAutoSubmitVoiceTranscript(
   autoSubmitEnabled: boolean,
   sessionMode: VoiceConversationMode,
 ): boolean {
-  return autoSubmitEnabled || sessionMode === 'wake';
+  return sessionMode === 'live' || (sessionMode === 'wake' && autoSubmitEnabled);
 }
 
-/** Continue a conversation only for wake-word mode or manual mode with auto-submit enabled. */
+/** Automatic assistant speech is allowed only inside an active voice conversation. */
+export function shouldSpeakAssistantReply(
+  voiceSessionActive: boolean,
+  voiceOutputEnabled: boolean,
+): boolean {
+  return voiceSessionActive && voiceOutputEnabled;
+}
+
+/** Only enabled wake-word auto-submit and explicit live sessions restart capture automatically. */
 export function shouldContinueVoiceSession(
   sessionMode: VoiceConversationMode,
   autoSubmitEnabled: boolean,
 ): boolean {
-  return sessionMode === 'wake' || (sessionMode === 'manual' && autoSubmitEnabled);
+  return sessionMode === 'live' || (sessionMode === 'wake' && autoSubmitEnabled);
+}
+
+
+/**
+ * Conservative final-transcript gate for automatic voice submission.
+ * It rejects missing/one-character/punctuation-only results and obvious repeated-character
+ * artifacts, while accepting Bengali, English, and mixed-script phrases. It is not
+ * a semantic speech classifier; acoustic validation remains a device-level requirement.
+ */
+export function isVoiceTranscriptEligibleForAutoSubmit(
+  transcript: string,
+  confidence: number | null | undefined,
+  minimumConfidence = 0.55,
+): boolean {
+  if (!isSpeechConfidenceAcceptable(confidence, minimumConfidence)) return false;
+  const normalized = transcript.normalize('NFKC').trim();
+  if (!normalized || normalized.length > 4000) return false;
+  const spokenCharacters = normalized.match(/[\p{L}\p{N}]/gu) ?? [];
+  // Bengali short acknowledgements such as "না" and "হ্যাঁ" include vowel
+  // marks that are not Unicode letters, so letter count alone rejects them.
+  const shortAcknowledgements = new Set(['না', 'হ্যাঁ', 'জি', 'হুম']);
+  if (spokenCharacters.length < 2 && !shortAcknowledgements.has(normalized.toLocaleLowerCase())) return false;
+  // Filter common recognizer artifacts such as "aaaaaa" without rejecting repeated
+  // words or valid short Bengali/English responses.
+  if (/^(.)\1{3,}$/u.test(spokenCharacters.join('').toLowerCase())) return false;
+  return true;
+}
+
+/** Auto-submit only when the recognizer supplies an explicit, finite confidence score. */
+export function isSpeechConfidenceAcceptable(
+  confidence: number | null | undefined,
+  minimum = 0.55,
+): boolean {
+  return typeof confidence === 'number' &&
+    Number.isFinite(confidence) &&
+    confidence >= minimum &&
+    confidence <= 1 &&
+    Number.isFinite(minimum) &&
+    minimum >= 0 &&
+    minimum <= 1;
 }

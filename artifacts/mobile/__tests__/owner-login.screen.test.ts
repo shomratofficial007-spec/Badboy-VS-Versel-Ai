@@ -60,6 +60,7 @@ mock.module('react-native', {
     StyleSheet: { create: (styles: unknown) => styles },
     Text: host('span'),
     TextInput: host('input'),
+    useWindowDimensions: () => ({ width: 390, height: 800, scale: 1, fontScale: 1 }),
     View: host('section'),
   },
 });

@@ -3,6 +3,7 @@ package expo.modules.badboydevice
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.Settings
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -10,6 +11,9 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class BadboyJarvisModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("BadboyJarvis")
+    Events("onFloatingAssistantStopRequested")
+    OnCreate { BadboyJarvisBridge.emitStop = { sendEvent("onFloatingAssistantStopRequested", Bundle()) } }
+    OnDestroy { BadboyJarvisBridge.emitStop = null }
     Function("canDrawOverlays") {
       appContext.reactContext?.let { Settings.canDrawOverlays(it) } ?: false
     }
@@ -21,13 +25,37 @@ class BadboyJarvisModule : Module() {
     AsyncFunction("startFloatingAssistant") {
       val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
       if (!Settings.canDrawOverlays(context)) throw SecurityException("Allow display over other apps before enabling the floating assistant.")
+      val intent = Intent(context, FloatingAssistantService::class.java).setAction(FloatingAssistantService.ACTION_SHOW_WIDGET)
+      if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+      true
+    }
+    AsyncFunction("ensureFloatingAssistant") {
+      val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
+      if (!Settings.canDrawOverlays(context)) throw SecurityException("Allow display over other apps before enabling the floating assistant.")
       val intent = Intent(context, FloatingAssistantService::class.java)
       if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+      true
+    }
+    AsyncFunction("showFloatingAssistant") {
+      val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
+      if (!Settings.canDrawOverlays(context)) throw SecurityException("Allow display over other apps before enabling the floating assistant.")
+      if (!FloatingAssistantService.showActiveWidget()) {
+        val intent = Intent(context, FloatingAssistantService::class.java).setAction(FloatingAssistantService.ACTION_SHOW_WIDGET)
+        if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+      }
       true
     }
     AsyncFunction("stopFloatingAssistant") {
       val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
       context.stopService(Intent(context, FloatingAssistantService::class.java))
+      true
+    }
+    AsyncFunction("hideFloatingAssistant") {
+      FloatingAssistantService.hideActiveWidget()
+      true
+    }
+    AsyncFunction("setFloatingAssistantStatus") { status: String ->
+      FloatingAssistantService.updateActiveStatus(status.take(120))
       true
     }
     Function("isAccessibilityEnabled") {
@@ -51,4 +79,9 @@ class BadboyJarvisModule : Module() {
       BadboyScreenReaderService.readCurrentScreen(context.packageName) ?: throw IllegalStateException("No readable screen is currently available.")
     }
   }
+}
+
+internal object BadboyJarvisBridge {
+  @Volatile var emitStop: (() -> Unit)? = null
+  fun requestVoiceStop() { emitStop?.invoke() }
 }

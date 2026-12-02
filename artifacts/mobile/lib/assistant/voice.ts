@@ -7,6 +7,26 @@
 
 import { sanitizeSpeechText } from './speechText';
 
+export function shouldRestartContinuousRecognition(continuous: boolean, finished: boolean, cancelRequested: boolean): boolean {
+  return continuous && !finished && !cancelRequested;
+}
+
+export function supportsNativeContinuousRecognition(
+  platformOS = getPlatformOS(),
+  platformVersion?: unknown,
+): boolean {
+  if (platformOS !== 'android') return true;
+  try {
+    // Android's continuous SpeechRecognizer mode is supported from API 33.
+    // Older Android versions use the serialized end -> restart fallback.
+    const version = platformVersion ?? require('react-native')?.Platform?.Version;
+    const apiLevel = typeof version === 'number' ? version : Number.parseInt(String(version), 10);
+    return Number.isFinite(apiLevel) && apiLevel >= 33;
+  } catch {
+    return false;
+  }
+}
+
 function getPlatformOS(): string {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -195,6 +215,9 @@ export function selectVoiceForLanguage(
 
 interface SpeechCallbacks {
   onTranscript: (text: string, isFinal: boolean) => void;
+  /** Keep the native recognizer alive across final segments for Live Voice Conversation. */
+  continuous?: boolean;
+  onConfidence?: (confidence: number | null) => void;
   onError?: (errorType?: string) => void;
   onDone?: () => void;
   onWakeWordDetected?: () => void;
@@ -216,7 +239,7 @@ type RecognitionInstance = {
 
 type RecognitionResultLike = {
   isFinal: boolean;
-  0?: { transcript?: unknown };
+  0?: { transcript?: unknown; confidence?: unknown };
   length: number;
 };
 
@@ -388,6 +411,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
     cleanup?: () => void,
     finish?: () => void,
     errorType: string = 'no-speech',
+    timeoutMs: number = callbacks.continuous ? 120000 : 15000,
   ) => {
     clearWatchdog();
     watchdog = setTimeout(() => {
@@ -395,7 +419,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
       cleanup?.();
       callbacks.onError?.(errorType);
       finish?.();
-    }, 15000);
+    }, timeoutMs);
   };
   const nativeModule = getSpeechRecognitionModule();
   // Never route browser sessions through the Expo native module, even if it
@@ -404,11 +428,15 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
 
   if (useNative && nativeModule) {
     let finished = false;
+    let cancelRequested = false;
     let hasReceivedTranscript = false;
+    let restartTimer: ReturnType<typeof setTimeout> | null = null;
     const finish = () => {
       if (finished) return;
       finished = true;
       clearWatchdog();
+      if (restartTimer) clearTimeout(restartTimer);
+      restartTimer = null;
       callbacks.onDone?.();
     };
 
@@ -422,6 +450,29 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         }
       });
       subscriptions.length = 0;
+    };
+
+    const scheduleNativeRestart = () => {
+      if (!shouldRestartContinuousRecognition(Boolean(callbacks.continuous), finished, cancelRequested) || restartTimer) return;
+      restartTimer = setTimeout(() => {
+        restartTimer = null;
+        if (finished || cancelRequested) return;
+        resetWatchdog(() => nativeModule.abort(), cleanup, finish, 'start_failed', 120000);
+        void Promise.resolve(nativeModule.start({
+          lang: callbacks.lang ?? 'bn-BD',
+          interimResults: true,
+          // Android 13+ supports the platform continuous mode. On older Android,
+          // the end event restarts one-shot recognition without overlapping sessions.
+          continuous: supportsNativeContinuousRecognition(),
+          maxAlternatives: 5,
+        })).catch((cause: unknown) => {
+          console.warn('[BadboyVoice] Continuous recognition restart failed', {
+            error: cause instanceof Error ? cause.message : String(cause),
+          });
+          finish();
+          callbacks.onError?.('start_failed');
+        });
+      }, 350);
     };
 
     const startNative = async () => {
@@ -478,7 +529,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
 
         const resSub = nativeModule.addListener(
           'result',
-          (event: { results?: Array<{ transcript?: string }>; isFinal?: boolean }) => {
+          (event: { results?: Array<{ transcript?: string; confidence?: number }>; isFinal?: boolean }) => {
             const results = event.results ?? [];
             if (!results.length) return;
             const transcript = selectBestRecognitionTranscript(results);
@@ -489,13 +540,18 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
             }
 
             if (transcript) {
+              const selected = results.find((result) => result?.transcript === transcript);
+              const confidence = typeof selected?.confidence === 'number' && Number.isFinite(selected.confidence)
+                ? selected.confidence
+                : null;
+              callbacks.onConfidence?.(confidence);
               if (containsWakePhrase(transcript)) {
                 callbacks.onWakeWordDetected?.();
               }
               callbacks.onTranscript(transcript, isFinal);
             }
 
-            if (isFinal) {
+            if (isFinal && !callbacks.continuous) {
               try {
                 nativeModule.stop();
               } catch {
@@ -516,20 +572,30 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
             platform: os,
             language: callbacks.lang ?? 'bn-BD',
           });
-          cleanup();
-          // If a transcript was already captured and user finished speaking, suppress
-          // benign 'no-speech' or 'no_match' error from the recognizer shutdown.
+          // Recover from provider silence/network interruptions in Live Voice mode.
+          // Keep listeners attached and restart only after this recognizer reports its error.
           const errorType = event?.error ?? 'speech_error';
+          if (callbacks.continuous && !cancelRequested && ['no-speech', 'no_match', 'network', 'speech_timeout'].includes(errorType)) {
+            scheduleNativeRestart();
+            return;
+          }
+          cleanup();
           if (hasReceivedTranscript && (errorType === 'no-speech' || errorType === 'no_match')) {
             finish();
             return;
           }
           finish();
-          callbacks.onError?.(event?.error ?? 'speech_error');
+          callbacks.onError?.(errorType);
         });
         subscriptions.push(errSub);
 
         const endSub = nativeModule.addListener('end', () => {
+          if (shouldRestartContinuousRecognition(Boolean(callbacks.continuous), finished, cancelRequested)) {
+            // Android recognizers may terminate a segment after silence/provider limits.
+            // Restart only after the previous native session has emitted end.
+            scheduleNativeRestart();
+            return;
+          }
           cleanup();
           finish();
         });
@@ -541,7 +607,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         await nativeModule.start({
           lang: recognitionLanguage,
           interimResults: true,
-          continuous: false,
+          continuous: Boolean(callbacks.continuous && supportsNativeContinuousRecognition()),
           maxAlternatives: 5,
         });
       } catch (cause) {
@@ -559,6 +625,9 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
     void startNative();
 
     return () => {
+      cancelRequested = true;
+      if (restartTimer) clearTimeout(restartTimer);
+      restartTimer = null;
       try {
         nativeModule.abort();
       } catch {
@@ -611,6 +680,11 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
     }
     const combined = `${finalText}${interimText}`.trim();
     if (combined) {
+      const selectedResult = event.results[event.resultIndex]?.[0];
+      const confidence = typeof selectedResult?.confidence === 'number' && Number.isFinite(selectedResult.confidence)
+        ? selectedResult.confidence
+        : null;
+      callbacks.onConfidence?.(confidence);
       hasReceivedTranscript = true;
       resetWatchdog(() => recognition.abort(), undefined, finish);
     }
@@ -681,6 +755,53 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
 
 export const VOICE_SILENCE_THRESHOLD_DBFS = -45;
 export const VOICE_SILENCE_DURATION_MS = 1400;
+export const VOICE_ACTIVITY_CONFIRMATION_FRAMES = 3;
+export const VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS = 1200;
+
+/** Ignore missing, non-finite, and below-threshold meter samples as non-speech frames. */
+export function isVoiceActivityFrame(metering: number | null | undefined): boolean {
+  return typeof metering === 'number' && Number.isFinite(metering) && metering > VOICE_SILENCE_THRESHOLD_DBFS;
+}
+
+export interface VoiceActivityWindowState {
+  frameCount: number;
+  startedAt: number;
+  confirmed: boolean;
+}
+
+/** Track consecutive above-threshold samples; silence or a long gap resets confirmation. */
+export function updateVoiceActivityWindow(
+  metering: number | null | undefined,
+  now: number,
+  frameCount: number,
+  startedAt: number,
+): VoiceActivityWindowState {
+  if (!isVoiceActivityFrame(metering) || !Number.isFinite(now)) {
+    return { frameCount: 0, startedAt: 0, confirmed: false };
+  }
+  const withinWindow = startedAt > 0 &&
+    now >= startedAt &&
+    now - startedAt <= VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS;
+  const nextStartedAt = withinWindow ? startedAt : now;
+  const nextFrameCount = withinWindow ? frameCount + 1 : 1;
+  return {
+    frameCount: nextFrameCount,
+    startedAt: nextStartedAt,
+    confirmed: shouldConfirmVoiceActivity(nextFrameCount, now - nextStartedAt),
+  };
+}
+
+/** Require multiple recent energy frames so a single impact is not treated as speech. */
+export function shouldConfirmVoiceActivity(
+  frameCount: number,
+  windowDurationMs: number,
+): boolean {
+  return Number.isInteger(frameCount) &&
+    frameCount >= VOICE_ACTIVITY_CONFIRMATION_FRAMES &&
+    Number.isFinite(windowDurationMs) &&
+    windowDurationMs >= 0 &&
+    windowDurationMs <= VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS;
+}
 
 /** Finalize a recording only after it was observed running and then stopped. */
 export function shouldFinalizeStoppedVoiceRecording(

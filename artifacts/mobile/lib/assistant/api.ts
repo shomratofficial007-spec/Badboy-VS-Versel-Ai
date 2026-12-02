@@ -924,7 +924,7 @@ export async function searchAgentMemory(
 export async function transcribeAudio(
   audioBase64: string,
   format: string,
-  language: string,
+  language = '',
 ): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
@@ -935,7 +935,7 @@ export async function transcribeAudio(
       body: JSON.stringify({
         audioBase64,
         format,
-        // OpenRouter expects ISO-639-1 language codes when provided.
+        // Empty language enables provider detection of the language actually spoken.
         language: getTranscriptionLanguageCode(language),
       }),
       signal: controller.signal,
@@ -972,7 +972,7 @@ export function resolveAudioFormatFromUri(recordingUri: string): string {
 /** Read a completed Expo audio recording and send it to the server-side transcription endpoint. */
 export async function transcribeRecordedAudio(
   recordingUri: string,
-  language: string,
+  language = '',
 ): Promise<string> {
   if (!recordingUri.trim()) throw new Error('অডিও রেকর্ডিং ফাইল পাওয়া যায়নি।');
   const audioBase64 = await FileSystem.readAsStringAsync(recordingUri, {

@@ -5,7 +5,12 @@ type NativeJarvisModule = {
   canDrawOverlays(): boolean;
   openOverlayPermissionSettings(): Promise<boolean>;
   startFloatingAssistant(): Promise<boolean>;
+  ensureFloatingAssistant(): Promise<boolean>;
+  showFloatingAssistant(): Promise<boolean>;
   stopFloatingAssistant(): Promise<boolean>;
+  hideFloatingAssistant(): Promise<boolean>;
+  setFloatingAssistantStatus(status: string): Promise<boolean>;
+  addListener(eventName: 'onFloatingAssistantStopRequested', listener: () => void): { remove(): void };
   isAccessibilityEnabled(): boolean;
   openAccessibilitySettings(): Promise<boolean>;
   readVisibleScreenText(): Promise<string>;
@@ -38,8 +43,38 @@ export async function startFloatingAssistant(): Promise<void> {
   if (!started) throw new Error('Android could not start the Jarvis floating assistant service.');
 }
 
+/** Restore the compact widget after a wake-word activation without restarting its running service. */
+export async function showFloatingAssistant(): Promise<void> {
+  if (!canDrawFloatingAssistant()) {
+    throw new Error('প্রথমে Android Settings থেকে Display over other apps permission দিন।');
+  }
+  const shown = await nativeModule().showFloatingAssistant();
+  if (!shown) throw new Error('Android could not restore the Jarvis floating assistant widget.');
+}
+
+/** Restore the service without overriding a user's explicit hide-widget choice. */
+export async function ensureFloatingAssistant(): Promise<void> {
+  if (!canDrawFloatingAssistant()) return;
+  const started = await nativeModule().ensureFloatingAssistant();
+  if (!started) throw new Error('Android could not restore the Jarvis floating assistant service.');
+}
+
 export async function stopFloatingAssistant(): Promise<void> {
   if (Platform.OS === 'android') await nativeModule().stopFloatingAssistant();
+}
+
+/** Hide only the overlay view; the foreground service and active voice session keep running. */
+export async function hideFloatingAssistant(): Promise<void> {
+  if (Platform.OS === 'android') await nativeModule().hideFloatingAssistant();
+}
+
+export async function setFloatingAssistantStatus(status: string): Promise<void> {
+  if (Platform.OS === 'android') await nativeModule().setFloatingAssistantStatus(status.slice(0, 120));
+}
+
+export function subscribeToFloatingAssistantStop(listener: () => void): { remove(): void } {
+  if (Platform.OS !== 'android') return { remove: () => undefined };
+  return nativeModule().addListener('onFloatingAssistantStopRequested', listener);
 }
 
 export function isScreenAwarenessEnabled(): boolean {

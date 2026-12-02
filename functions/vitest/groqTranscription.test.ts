@@ -124,6 +124,24 @@ test("transcribe - Groq Whisper normalizes English locale tags and omits the Ben
   assert.strictEqual(seen.filename, "audio.wav");
 });
 
+test("transcribe - missing language lets Groq Whisper detect the language actually spoken", async () => {
+  const seen: { language?: FormDataEntryValue | null; prompt?: FormDataEntryValue | null } = {};
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (url !== GROQ_TRANSCRIBE_URL) throw new Error(`Unexpected URL called: ${url}`);
+    const formData = init?.body as FormData;
+    seen.language = formData.get("language");
+    seen.prompt = formData.get("prompt");
+    return providerJson({ text: "স্বয়ংক্রিয় ভাষা শনাক্তকরণ" });
+  }) as typeof globalThis.fetch;
+
+  const response = await postTranscribe({ GROQ_API_KEY: "test-groq-key" }, transcribePayload());
+  assert.strictEqual(response.status, 200);
+  const json = (await response.json()) as Record<string, unknown>;
+  assert.strictEqual(json.text, "স্বয়ংক্রিয় ভাষা শনাক্তকরণ");
+  assert.strictEqual(seen.language, null);
+  assert.strictEqual(seen.prompt, null);
+});
+
 test("transcribe - Groq 429 falls back to OpenRouter Whisper without a language or prompt", async () => {
   const seen: { groqCalls: number; openrouterBody?: Record<string, unknown> } = { groqCalls: 0 };
 
