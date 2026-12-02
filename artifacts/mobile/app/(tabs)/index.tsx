@@ -76,6 +76,7 @@ import {
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
+  getVoiceStandbyNotificationText,
   isVoiceTranscriptEligibleForAutoSubmit,
   resolveVoiceSubmission,
 } from '@/lib/assistant/voiceConversation';
@@ -1331,7 +1332,7 @@ export default function ChatScreen() {
   };
 
   const floatingVoiceStatus = voiceStandbyOffline
-    ? VOICE_STANDBY_NOTIFICATION_TEXT
+    ? getVoiceStandbyNotificationText(settings.wakeWordEnabled, settings.voiceInputEnabled, settings.voiceProcessingConsent)
     : transcribing
     ? 'কথা লেখা হচ্ছে…'
     : listening && liveTranscript
