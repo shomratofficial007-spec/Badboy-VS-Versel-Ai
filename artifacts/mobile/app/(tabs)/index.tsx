@@ -734,13 +734,6 @@ export default function ChatScreen() {
 
     if (Platform.OS !== 'web') {
       try {
-        const permission = await requestRecordingPermissionsAsync();
-        if (!permission.granted) {
-          setError(getVoiceErrorMessage('permission_denied'));
-          return;
-        }
-        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-        await audioRecorder.prepareToRecordAsync();
         const requestedMode = voiceSessionModeRef.current ?? 'manual';
         setVoiceSession(requestedMode);
         await startVoiceCapture(requestedMode);
@@ -842,7 +835,7 @@ export default function ChatScreen() {
       statusSubscription.remove();
       void stopOfflineWakeWord().catch(() => undefined);
     };
-  }, [settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled]);
+  }, [settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
 
   const captureCurrentScreen = useCallback(async () => {
     try {
