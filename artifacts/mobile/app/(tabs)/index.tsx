@@ -50,6 +50,7 @@ import {
 } from '@/lib/assistant/voice';
 import type { ChatMessage } from '@/lib/assistant/types';
 import { useColors } from '@/hooks/useColors';
+import { isNearLatestMessageList } from '@/lib/assistant/chatHistoryScroll';
 import { getOfflineWakeWordStatus, startOfflineWakeWord, stopOfflineWakeWord, subscribeToWakeWord, subscribeToWakeWordStatus } from '@/lib/assistant/wakeWord';
 import { getActiveCustomSkillContext } from '@/lib/assistant/skillStorage';
 import { loadEnabledPluginIds } from '@/lib/assistant/pluginStorage';
@@ -128,7 +129,9 @@ export default function ChatScreen() {
   const [agentRouteStatus, setAgentRouteStatus] = useState<AgentRouteStatus | null>(null);
   const [agentStageStatus, setAgentStageStatus] = useState<AgentStageStatus | null>(null);
   const [awaitingSongName, setAwaitingSongName] = useState(false);
+  const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
+  const isNearLatestMessageRef = useRef(true);
   const stopDictationRef = useRef<(() => void) | null>(null);
   const audioRecorder = useAudioRecorder(VOICE_RECORDING_OPTIONS);
   const audioRecorderState = useAudioRecorderState(audioRecorder, 250);
@@ -1488,7 +1491,17 @@ export default function ChatScreen() {
           inverted
           contentContainerStyle={styles.messageList}
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}
+          onScroll={({ nativeEvent }) => {
+            const nearLatest = isNearLatestMessageList(nativeEvent.contentOffset.y);
+            isNearLatestMessageRef.current = nearLatest;
+            setShowJumpToLatest(!nearLatest);
+          }}
+          scrollEventThrottle={16}
+          onContentSizeChange={() => {
+            if (isNearLatestMessageRef.current) {
+              listRef.current?.scrollToOffset({ offset: 0, animated: true });
+            }
+          }}
           ListFooterComponent={
             settings.autoImprove && settings.onlineAI ? (
               <Pressable
@@ -1503,6 +1516,35 @@ export default function ChatScreen() {
           }
         />
       )}
+
+      {showJumpToLatest ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="সর্বশেষ বার্তায় ফিরে যান"
+          onPress={() => {
+            isNearLatestMessageRef.current = true;
+            setShowJumpToLatest(false);
+            listRef.current?.scrollToOffset({ offset: 0, animated: true });
+          }}
+          style={{
+            alignSelf: 'flex-end',
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            marginHorizontal: 14,
+            marginBottom: 6,
+            paddingHorizontal: 12,
+            paddingVertical: 7,
+            borderRadius: 18,
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: colors.card,
+          }}
+        >
+          <Feather name="arrow-down" size={13} color={colors.primary} />
+          <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '600' }}>সর্বশেষ বার্তা</Text>
+        </Pressable>
+      ) : null}
 
       {agentStageStatus ? (
         <View style={{ paddingHorizontal: 14, paddingBottom: 5 }}>
