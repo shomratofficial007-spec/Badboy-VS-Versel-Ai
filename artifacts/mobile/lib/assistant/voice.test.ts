@@ -415,3 +415,12 @@ test('Web Speech API startup exceptions are converted to start_failed and comple
     }
   }
 });
+
+test('native speech recognizer start wrapper catches synchronous throws and async rejections', async () => {
+  const { invokeSpeechRecognitionStart } = await import('./voice.ts');
+  await assert.doesNotReject(invokeSpeechRecognitionStart(() => undefined));
+  const syncFailure = new Error('native start threw');
+  await assert.rejects(invokeSpeechRecognitionStart(() => { throw syncFailure; }), syncFailure);
+  const asyncFailure = new Error('native start rejected');
+  await assert.rejects(invokeSpeechRecognitionStart(() => Promise.reject(asyncFailure)), asyncFailure);
+});
