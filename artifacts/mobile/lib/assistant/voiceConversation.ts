@@ -22,15 +22,14 @@ export function shouldContinueVoiceConversation(
 }
 
 /**
- * Wake-word conversation must submit every turn so the assistant can answer.
- * Manual dictation obeys the user's auto-submit setting: when it is off the
- * transcript stays in the draft and the microphone session ends.
+ * Manual dictation always remains editable in the composer until the user sends it.
+ * Only an explicitly activated Hey Badboy wake-word conversation auto-submits turns.
  */
 export function shouldAutoSubmitVoiceTranscript(
-  autoSubmitEnabled: boolean,
+  _autoSubmitEnabled: boolean,
   sessionMode: VoiceConversationMode,
 ): boolean {
-  return autoSubmitEnabled || sessionMode === 'wake';
+  return sessionMode === 'wake';
 }
 
 /** Continue a conversation only for wake-word mode or manual mode with auto-submit enabled. */
