@@ -46,7 +46,7 @@ class BadboyJarvisModule : Module() {
       true
     }
     AsyncFunction("setFloatingAssistantStatus") { status: String ->
-      FloatingAssistantService.updateActiveStatus(status.take(48))
+      FloatingAssistantService.updateActiveStatus(status.take(120))
       true
     }
     Function("isAccessibilityEnabled") {
