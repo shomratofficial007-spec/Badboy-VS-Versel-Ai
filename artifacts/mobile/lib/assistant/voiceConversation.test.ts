@@ -9,6 +9,7 @@ import {
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
+  isSpeechConfidenceAcceptable,
 } from './voiceConversation';
 
 test('Hey Badboy follow-up waits 25 seconds before returning to wake-word standby', () => {
@@ -69,4 +70,16 @@ test('offline standby notification preserves the requested wake-word reactivatio
 
 test('a spoken turn has a bounded recording safety cap', () => {
   assert.equal(VOICE_MAX_RECORDING_MS, 120_000);
+});
+
+
+test('speech auto-submit requires explicit high-confidence recognition metadata', () => {
+  assert.equal(isSpeechConfidenceAcceptable(0.9), true);
+  assert.equal(isSpeechConfidenceAcceptable(0.55), true);
+  assert.equal(isSpeechConfidenceAcceptable(0.54), false);
+  assert.equal(isSpeechConfidenceAcceptable(null), false);
+  assert.equal(isSpeechConfidenceAcceptable(undefined), false);
+  assert.equal(isSpeechConfidenceAcceptable(Number.NaN), false);
+  assert.equal(isSpeechConfidenceAcceptable(-0.1), false);
+  assert.equal(isSpeechConfidenceAcceptable(1.1), false);
 });
