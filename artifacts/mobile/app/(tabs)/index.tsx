@@ -1186,6 +1186,7 @@ export default function ChatScreen() {
           return;
         }
         if (status.state === 'listening') setWakeWordReady(true);
+        if (status.state === 'starting' || status.state === 'stopped') setWakeWordReady(false);
         if (status.state === 'error') {
           wakeWordAllowedRef.current = false;
           setWakeWordReady(false);
@@ -1214,7 +1215,6 @@ export default function ChatScreen() {
       ) return;
       // Re-check runtime permissions and restore standby capture after Android Settings/app resume.
       wakeWordAllowedRef.current = true;
-      setWakeWordReady(false);
       void startWakeWordIfPermitted();
     });
     return () => {
