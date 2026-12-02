@@ -75,6 +75,7 @@ import {
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
+  isSpeechConfidenceAcceptable,
 } from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
@@ -132,6 +133,7 @@ export default function ChatScreen() {
   const [transcribing, setTranscribing] = useState(false);
   const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | 'live' | null>(null);
   const [voiceStandbyOffline, setVoiceStandbyOffline] = useState(false);
+  const [liveTranscript, setLiveTranscript] = useState('');
   const keyboardVisibleRef = useRef(false);
 
   useEffect(() => {
@@ -163,6 +165,9 @@ export default function ChatScreen() {
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const isNearLatestMessageRef = useRef(true);
   const stopDictationRef = useRef<(() => void) | null>(null);
+  const voiceConfidenceRef = useRef<number | null>(null);
+  const voiceTranscriptSubmittedRef = useRef(false);
+  const sendMessageRef = useRef<(rawText: string) => Promise<boolean>>(async () => false);
   const audioRecorder = useAudioRecorder(VOICE_RECORDING_OPTIONS);
   const audioRecorderState = useAudioRecorderState(audioRecorder, 250);
   const audioRecordingStartedRef = useRef(false);
@@ -425,6 +430,52 @@ export default function ChatScreen() {
       }
       const permissionGranted = await ensureVoiceMicrophonePermission();
       if (!permissionGranted) throw new Error(getVoiceErrorMessage('permission_denied'));
+      if (Platform.OS === 'android' && isDictationAvailable()) {
+        // Android SpeechRecognizer is the single microphone owner in this path.
+        // It supplies partial transcripts and its platform VAD; do not open Expo AudioRecorder too.
+        voiceConfidenceRef.current = null;
+        voiceTranscriptSubmittedRef.current = false;
+        setLiveTranscript('');
+        setListening(true);
+        setError(null);
+        stopDictationRef.current = dictateOnce({
+          lang: selectedLang,
+          onConfidence: (confidence) => { voiceConfidenceRef.current = confidence; },
+          onTranscript: (transcript, isFinal) => {
+            const cleanTranscript = transcript.trim().slice(0, 4000);
+            if (!cleanTranscript) return;
+            setLiveTranscript(cleanTranscript);
+            if (!isFinal) return;
+            setDraft(cleanTranscript);
+            const activeMode = voiceSessionModeRef.current;
+            if (!shouldAutoSubmitVoiceTranscript(settings.autoSubmitVoice, activeMode)) return;
+            if (!isSpeechConfidenceAcceptable(voiceConfidenceRef.current)) {
+              setError('কথার confidence নিশ্চিত নয়। Transcript যাচাই করে Send চাপুন।');
+              return;
+            }
+            voiceTranscriptSubmittedRef.current = true;
+            void sendMessageRef.current(cleanTranscript).then((sent) => {
+              if (sent) return;
+              voiceTranscriptSubmittedRef.current = false;
+              if (voiceSessionActiveRef.current) {
+                setVoiceSession(null);
+                voiceSessionActiveRef.current = true;
+                void resumeWakeWord();
+              }
+            });
+          },
+          onError: (errorType) => { setError(getVoiceErrorMessage(errorType)); },
+          onDone: () => {
+            setListening(false);
+            stopDictationRef.current = null;
+            if (voiceTranscriptSubmittedRef.current || !voiceSessionActiveRef.current) return;
+            if (voiceSessionModeRef.current) setVoiceSession(null);
+            voiceSessionActiveRef.current = true;
+            void resumeWakeWord();
+          },
+        });
+        return;
+      }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await audioRecorder.prepareToRecordAsync();
       transcriptionInFlightRef.current = false;
@@ -475,7 +526,7 @@ export default function ChatScreen() {
     } finally {
       voiceCaptureStartingRef.current = false;
     }
-  }, [audioRecorder, clearWakeFollowupTimer, ensureVoiceMicrophonePermission, resumeWakeWord, setVoiceSession]);
+  }, [audioRecorder, clearWakeFollowupTimer, ensureVoiceMicrophonePermission, resumeWakeWord, selectedLang, settings.autoSubmitVoice, setVoiceSession]);
 
   const pickChatAttachment = useCallback(async () => {
     if (attachmentBusy || (pendingAttachments?.length ?? 0) >= 4) return;
@@ -701,6 +752,8 @@ export default function ChatScreen() {
     }
     return true;
   }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, startVoiceCapture]);
+
+  sendMessageRef.current = sendMessage;
 
   const requestImprovement = useCallback(async () => {
     const lastUserMessage = [...messages].reverse().find((item) => item.role === 'user');
@@ -1248,8 +1301,10 @@ export default function ChatScreen() {
     ? VOICE_STANDBY_NOTIFICATION_TEXT
     : transcribing
     ? 'কথা লেখা হচ্ছে…'
-    : listening
-      ? 'শুনছি…'
+    : listening && liveTranscript
+      ? `শুনছি: ${liveTranscript}`
+      : listening
+        ? 'শুনছি…'
       : speakingMessageId
         ? 'বলছি…'
         : busy
