@@ -763,6 +763,34 @@ export function isVoiceActivityFrame(metering: number | null | undefined): boole
   return typeof metering === 'number' && Number.isFinite(metering) && metering > VOICE_SILENCE_THRESHOLD_DBFS;
 }
 
+export interface VoiceActivityWindowState {
+  frameCount: number;
+  startedAt: number;
+  confirmed: boolean;
+}
+
+/** Track consecutive above-threshold samples; silence or a long gap resets confirmation. */
+export function updateVoiceActivityWindow(
+  metering: number | null | undefined,
+  now: number,
+  frameCount: number,
+  startedAt: number,
+): VoiceActivityWindowState {
+  if (!isVoiceActivityFrame(metering) || !Number.isFinite(now)) {
+    return { frameCount: 0, startedAt: 0, confirmed: false };
+  }
+  const withinWindow = startedAt > 0 &&
+    now >= startedAt &&
+    now - startedAt <= VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS;
+  const nextStartedAt = withinWindow ? startedAt : now;
+  const nextFrameCount = withinWindow ? frameCount + 1 : 1;
+  return {
+    frameCount: nextFrameCount,
+    startedAt: nextStartedAt,
+    confirmed: shouldConfirmVoiceActivity(nextFrameCount, now - nextStartedAt),
+  };
+}
+
 /** Require multiple recent energy frames so a single impact is not treated as speech. */
 export function shouldConfirmVoiceActivity(
   frameCount: number,
