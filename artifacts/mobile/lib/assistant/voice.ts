@@ -681,6 +681,20 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
 
 export const VOICE_SILENCE_THRESHOLD_DBFS = -45;
 export const VOICE_SILENCE_DURATION_MS = 1400;
+export const VOICE_ACTIVITY_CONFIRMATION_FRAMES = 3;
+export const VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS = 1200;
+
+/** Require multiple recent energy frames so a single impact is not treated as speech. */
+export function shouldConfirmVoiceActivity(
+  frameCount: number,
+  windowDurationMs: number,
+): boolean {
+  return Number.isInteger(frameCount) &&
+    frameCount >= VOICE_ACTIVITY_CONFIRMATION_FRAMES &&
+    Number.isFinite(windowDurationMs) &&
+    windowDurationMs >= 0 &&
+    windowDurationMs <= VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS;
+}
 
 /** Finalize a recording only after it was observed running and then stopped. */
 export function shouldFinalizeStoppedVoiceRecording(
