@@ -607,7 +607,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         await nativeModule.start({
           lang: recognitionLanguage,
           interimResults: true,
-          continuous: callbacks.continuous && supportsNativeContinuousRecognition(),
+          continuous: Boolean(callbacks.continuous && supportsNativeContinuousRecognition()),
           maxAlternatives: 5,
         });
       } catch (cause) {

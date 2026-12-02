@@ -47,6 +47,8 @@ import {
   shouldStopVoiceRecordingForSilence,
   toggleQuickVoiceLanguage,
   updateVoiceRecordingLifecycle,
+  isVoiceActivityFrame,
+  updateVoiceActivityWindow,
 } from '@/lib/assistant/voice';
 import type { ChatMessage } from '@/lib/assistant/types';
 import { useColors } from '@/hooks/useColors';
@@ -73,8 +75,6 @@ import {
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
   isVoiceTranscriptEligibleForAutoSubmit,
-  isVoiceActivityFrame,
-  updateVoiceActivityWindow,
 } from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
@@ -82,7 +82,7 @@ const VOICE_RECORDING_OPTIONS = {
   // Android VOICE_COMMUNICATION asks the platform to use AEC/AGC when available.
   android: {
     ...RecordingPresets.HIGH_QUALITY.android,
-    audioSource: 'voice_communication',
+    audioSource: 'voice_communication' as const,
   },
   isMeteringEnabled: true,
 };
