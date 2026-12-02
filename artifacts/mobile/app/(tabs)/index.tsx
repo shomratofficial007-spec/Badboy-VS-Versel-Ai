@@ -76,6 +76,7 @@ import {
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
   isVoiceTranscriptEligibleForAutoSubmit,
+  isVoiceActivityFrame,
 } from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
@@ -860,7 +861,7 @@ export default function ChatScreen() {
     if (typeof meter !== 'number' || !Number.isFinite(meter)) return;
 
     const now = Date.now();
-    if (meter > VOICE_SILENCE_THRESHOLD_DBFS) {
+    if (isVoiceActivityFrame(meter)) {
       if (
         !voiceActivityWindowStartedAtRef.current ||
         now - voiceActivityWindowStartedAtRef.current > VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS
@@ -885,11 +886,9 @@ export default function ChatScreen() {
       }
       return;
     }
-    if (
-      !speechDetectedRef.current &&
-      voiceActivityWindowStartedAtRef.current &&
-      now - voiceActivityWindowStartedAtRef.current > VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS
-    ) {
+    // Before speech is confirmed, require consecutive active meter frames.
+    // A transient impact followed by silence must not accumulate into a false voice trigger.
+    if (!speechDetectedRef.current) {
       voiceActivityFramesRef.current = 0;
       voiceActivityWindowStartedAtRef.current = 0;
     }
