@@ -140,6 +140,7 @@ export default function ChatScreen() {
   const [transcribing, setTranscribing] = useState(false);
   const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | 'live' | null>(null);
   const [voiceStandbyOffline, setVoiceStandbyOffline] = useState(false);
+  const [wakeWordReady, setWakeWordReady] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState('');
   const keyboardVisibleRef = useRef(false);
 
@@ -193,7 +194,6 @@ export default function ChatScreen() {
   const wakeResumePromiseRef = useRef<Promise<void> | null>(null);
   const wakeWordAllowedRef = useRef(false);
   const microphonePermissionDeniedRef = useRef(false);
-  wakeWordAllowedRef.current = Platform.OS === 'android' && settings.voiceProcessingConsent && settings.wakeWordEnabled && settings.voiceInputEnabled;
 
   useEffect(() => {
     const incoming = Array.isArray(routeParams.screen_context) ? routeParams.screen_context[0] : routeParams.screen_context;
@@ -291,6 +291,7 @@ export default function ChatScreen() {
     if (!voiceSessionActiveRef.current || voiceSessionModeRef.current !== null) return;
     if (microphonePermissionDeniedRef.current) {
       voiceSessionActiveRef.current = false;
+      setWakeWordReady(false);
       return;
     }
     // Recording completion and sendMessage can both request a resume. Share one
@@ -303,6 +304,7 @@ export default function ChatScreen() {
     const resumeTask = (async () => {
       if (!wakeWordAllowedRef.current) {
         voiceSessionActiveRef.current = false;
+        setWakeWordReady(false);
         return;
       }
 
@@ -320,6 +322,7 @@ export default function ChatScreen() {
             }
             if (status.state === 'listening') {
               voiceSessionActiveRef.current = false;
+              setWakeWordReady(true);
               setWakeDetected(false);
               return;
             }
@@ -347,6 +350,7 @@ export default function ChatScreen() {
 
       voiceSessionActiveRef.current = false;
       wakeWordAllowedRef.current = false;
+      setWakeWordReady(false);
       setError(lastError);
     })();
 
@@ -1137,10 +1141,19 @@ export default function ChatScreen() {
         });
     });
     const statusSubscription = subscribeToWakeWordStatus((status) => {
-      if (!active || !wakeWordAllowedRef.current) return;
+      if (!active) return;
+      if (status.state === 'listening') {
+        setWakeWordReady(true);
+        return;
+      }
       if (status.state === 'error') {
         wakeWordAllowedRef.current = false;
+        setWakeWordReady(false);
         setError(status.message ?? 'Hey Badboy-এর wake listener বন্ধ হয়ে গেছে।');
+        return;
+      }
+      if (status.state === 'stopped' && voiceSessionModeRef.current === null && !wakeHandoffRef.current) {
+        setWakeWordReady(false);
       }
     });
     const startWakeWordIfPermitted = async () => {
@@ -1149,15 +1162,19 @@ export default function ChatScreen() {
         if (!active) return;
         if (!permissionGranted) {
           wakeWordAllowedRef.current = false;
+          setWakeWordReady(false);
           return;
         }
         const status = await startOfflineWakeWord();
+        if (status.state === 'listening') setWakeWordReady(true);
         if (status.state === 'error') {
           wakeWordAllowedRef.current = false;
+          setWakeWordReady(false);
           setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
         }
       } catch (cause) {
         wakeWordAllowedRef.current = false;
+        setWakeWordReady(false);
         if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
       }
     };
@@ -1173,11 +1190,13 @@ export default function ChatScreen() {
       ) return;
       // Re-check runtime permissions and restore standby capture after Android Settings/app resume.
       wakeWordAllowedRef.current = true;
+      setWakeWordReady(false);
       void startWakeWordIfPermitted();
     });
     return () => {
       active = false;
       wakeWordAllowedRef.current = false;
+      setWakeWordReady(false);
       appStateSubscription.remove();
       subscription.remove();
       statusSubscription.remove();
@@ -1360,7 +1379,7 @@ export default function ChatScreen() {
   };
 
   const floatingVoiceStatus = voiceStandbyOffline
-    ? getVoiceStandbyNotificationText(settings.wakeWordEnabled, settings.voiceInputEnabled, settings.voiceProcessingConsent, wakeWordAllowedRef.current)
+    ? getVoiceStandbyNotificationText(settings.wakeWordEnabled, settings.voiceInputEnabled, settings.voiceProcessingConsent, wakeWordReady)
     : transcribing
     ? 'কথা লেখা হচ্ছে…'
     : listening && liveTranscript
