@@ -185,7 +185,7 @@ jobs:
           cache: pnpm
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
-      - name: Audit all dependencies; permit only the explicitly disputed deepmerge advisory
+      - name: Audit all dependencies
         shell: bash
         run: |
           set +e
@@ -196,7 +196,6 @@ jobs:
           import fs from 'node:fs';
 
           const report = JSON.parse(fs.readFileSync('audit.json', 'utf8'));
-          const allowedDisputed = 'GHSA-gcqx-w48m-w2h4';
           const findings = [];
 
           function advisoryIds(vulnerability) {
@@ -226,31 +225,18 @@ jobs:
             });
           }
 
-          const accepted = [];
-          const rejected = [];
           for (const finding of findings) {
             const ids = [...new Set(finding.ids)];
-            const isDocumentedDispute =
-              finding.name === 'deepmerge' &&
-              finding.severity === 'low' &&
-              ids.includes(allowedDisputed) &&
-              ids.every((id) => id === allowedDisputed);
-
-            console.log(`${isDocumentedDispute ? 'DOCUMENTED DISPUTE' : 'AUDIT FINDING'}: ${finding.name} [${finding.severity}] ${ids.join(', ')} ${finding.range}`);
-            (isDocumentedDispute ? accepted : rejected).push(finding);
+            console.log(`AUDIT FINDING: ${finding.name} [${finding.severity}] ${ids.join(', ')} ${finding.range}`);
           }
 
           if (Number(process.env.AUDIT_STATUS) !== 0 && findings.length === 0) {
             throw new Error('pnpm audit returned a failure but no parseable advisory details were found.');
           }
-          if (rejected.length) {
-            throw new Error(`Dependency audit found ${rejected.length} unaccepted advisory/advisories.`);
+          if (findings.length) {
+            throw new Error(`Dependency audit found ${findings.length} advisory/advisories.`);
           }
-          if (accepted.length) {
-            console.log('Accepted only GHSA-gcqx-w48m-w2h4: upstream dispute documented in SECURITY-EXCEPTIONS.md; all other advisories must be absent.');
-          } else {
-            console.log('Dependency audit passed with zero advisories.');
-          }
+          console.log('Dependency audit passed with zero advisories.');
           NODE
 
   secret-scan:
