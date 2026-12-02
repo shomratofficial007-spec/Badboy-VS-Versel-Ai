@@ -434,7 +434,7 @@ export default function ChatScreen() {
         const activeMode = voiceSessionModeRef.current;
         if (activeMode) await startVoiceCapture(activeMode);
       }
-      if (isDictationAvailable() && settings.voiceProcessingConsent) {
+      if (!voiceSessionActiveRef.current && isDictationAvailable() && settings.voiceProcessingConsent) {
         setTimeout(() => {
           setListening(true);
           stopDictationRef.current = dictateOnce({
@@ -448,11 +448,10 @@ export default function ChatScreen() {
             onDone: () => {
               setListening(false);
               stopDictationRef.current = null;
-              if (voiceSessionActiveRef.current) void resumeWakeWord();
             },
           });
         }, 1200);
-      } else {
+      } else if (!voiceSessionActiveRef.current) {
         await resumeWakeWord();
       }
       return;
