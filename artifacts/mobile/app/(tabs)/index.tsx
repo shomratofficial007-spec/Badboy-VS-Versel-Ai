@@ -338,7 +338,10 @@ export default function ChatScreen() {
     }
 
     const permission = await requestRecordingPermissionsAsync();
-    if (permission.granted) return true;
+    if (permission.granted) {
+      microphonePermissionDeniedRef.current = false;
+      return true;
+    }
 
     microphonePermissionDeniedRef.current = true;
     setError('মাইক্রোফোন অনুমতি দেওয়া হয়নি। Android App Info থেকে Microphone permission চালু করুন।');
@@ -1733,7 +1736,7 @@ export default function ChatScreen() {
             accessibilityRole="button"
             accessibilityLabel={voiceSessionMode === 'wake' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
             disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake') || (listening && voiceSessionMode === 'manual')}
-            style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || transcribing || busy ? 0.45 : 1 }]}
+            style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake') || (listening && voiceSessionMode === 'manual') ? 0.45 : 1 }]}
           >
             <Feather name={voiceSessionMode === 'wake' ? 'phone-off' : 'headphones'} size={18} color={voiceSessionMode === 'wake' ? colors.primaryForeground : colors.foreground} />
           </Pressable>
