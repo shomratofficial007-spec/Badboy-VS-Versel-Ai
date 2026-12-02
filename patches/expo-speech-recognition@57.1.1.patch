@@ -1,0 +1,70 @@
+diff --git a/android/src/main/java/expo/modules/speechrecognition/ExpoAudioRecorder.kt b/android/src/main/java/expo/modules/speechrecognition/ExpoAudioRecorder.kt
+index ae17503e81c630173367a6d00cdbcbc4b4b0a688..df72895579ba0e49ea6fcbd9f86e5e7edb1f603c 100644
+--- a/android/src/main/java/expo/modules/speechrecognition/ExpoAudioRecorder.kt
++++ b/android/src/main/java/expo/modules/speechrecognition/ExpoAudioRecorder.kt
+@@ -5,6 +5,8 @@ import android.content.Context
+ import android.media.AudioFormat
+ import android.media.AudioRecord
+ import android.media.MediaRecorder
++import android.media.audiofx.AcousticEchoCanceler
++import android.media.audiofx.NoiseSuppressor
+ import android.os.ParcelFileDescriptor
+ import android.os.ParcelFileDescriptor.AutoCloseOutputStream
+ import android.os.Build
+@@ -35,6 +37,8 @@ class ExpoAudioRecorder(
+     private val outputFilePath: String?,
+ ) : AudioRecorder {
+     private var audioRecorder: AudioRecord? = null
++    private var acousticEchoCanceler: AcousticEchoCanceler? = null
++    private var noiseSuppressor: NoiseSuppressor? = null
+ 
+     var outputFile: File? = null
+     val outputFileUri = outputFilePath?.let { "file://$it" }
+@@ -136,15 +140,33 @@ class ExpoAudioRecorder(
+     }
+ 
+     @SuppressLint("MissingPermission")
+-    private fun createRecorder(): AudioRecord =
+-        AudioRecord(
+-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
++    private fun createRecorder(): AudioRecord {
++        val recorder = AudioRecord(
++            // Voice communication selects the platform's communications
++            // capture path. Effects below are attached to this exact session.
++            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+             sampleRateInHz,
+             channelConfig,
+             AudioFormat.ENCODING_PCM_16BIT,
+             bufferSizeInBytes,
+         )
+ 
++        if (recorder.state == AudioRecord.STATE_INITIALIZED) {
++            val sessionId = recorder.audioSessionId
++            if (AcousticEchoCanceler.isAvailable()) {
++                acousticEchoCanceler = runCatching {
++                    AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
++                }.getOrNull()
++            }
++            if (NoiseSuppressor.isAvailable()) {
++                noiseSuppressor = runCatching {
++                    NoiseSuppressor.create(sessionId)?.apply { enabled = true }
++                }.getOrNull()
++            }
++        }
++        return recorder
++    }
++
+     override fun start() {
+         createRecorder().apply {
+             audioRecorder = this
+@@ -169,6 +191,10 @@ class ExpoAudioRecorder(
+         isRecordingAudio = false
+         audioRecorder?.stop()
+         stoppedAtMillis = System.currentTimeMillis()
++        acousticEchoCanceler?.release()
++        acousticEchoCanceler = null
++        noiseSuppressor?.release()
++        noiseSuppressor = null
+         audioRecorder?.release()
+         audioRecorder = null
+         recordingThread = null

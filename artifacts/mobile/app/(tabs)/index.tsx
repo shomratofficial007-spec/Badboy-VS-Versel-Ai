@@ -22,6 +22,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { BadboyLogo } from '@/components/BadboyLogo';
@@ -53,6 +54,7 @@ import {
 import type { ChatMessage } from '@/lib/assistant/types';
 import { useColors } from '@/hooks/useColors';
 import { isNearLatestMessageList } from '@/lib/assistant/chatHistoryScroll';
+import { getResponsiveScale, shouldUseCompactLayout } from '@/lib/assistant/responsiveLayout';
 import { getComposerPrimaryAction } from '@/lib/assistant/composerActions';
 import { dismissKeyboardOnBack } from '@/lib/assistant/keyboardBehavior';
 import { getOfflineWakeWordStatus, startOfflineWakeWord, stopOfflineWakeWord, subscribeToWakeWord, subscribeToWakeWordStatus } from '@/lib/assistant/wakeWord';
@@ -117,6 +119,9 @@ function newMessage(role: ChatMessage['role'], content = ''): ChatMessage {
 
 export default function ChatScreen() {
   const colors = useColors();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const compactLayout = shouldUseCompactLayout(windowWidth, fontScale);
+  const responsiveScale = getResponsiveScale(windowWidth);
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const routeParams = useLocalSearchParams<{ screen_context?: string | string[] }>();
@@ -1422,6 +1427,7 @@ export default function ChatScreen() {
         style={[
           styles.header,
           {
+            paddingHorizontal: compactLayout ? 8 : 14,
             paddingTop: 8,
             backgroundColor: colors.card,
             borderBottomColor: colors.border,
@@ -1734,7 +1740,7 @@ export default function ChatScreen() {
           keyExtractor={(item) => item.id}
           renderItem={renderMessage}
           inverted
-          contentContainerStyle={styles.messageList}
+          contentContainerStyle={[styles.messageList, { paddingHorizontal: compactLayout ? 10 : 16 }]}
           keyboardShouldPersistTaps="handled"
           onScroll={({ nativeEvent }) => {
             const nearLatest = isNearLatestMessageList(nativeEvent.contentOffset.y);
@@ -1837,6 +1843,10 @@ export default function ChatScreen() {
           {
             borderColor: colors.border,
             backgroundColor: colors.card,
+            marginHorizontal: compactLayout ? 6 : 12,
+            gap: compactLayout ? 4 : 6,
+            minHeight: 52 * responsiveScale,
+            maxHeight: Math.min(220, 130 * Math.max(1, fontScale)),
             marginBottom:
               Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 8) + 16,
           },
@@ -1874,7 +1884,7 @@ export default function ChatScreen() {
           multiline
           maxLength={4000}
           returnKeyType="default"
-          style={[styles.input, { color: colors.foreground }]}
+          style={[styles.input, { color: colors.foreground, maxHeight: Math.min(180, 110 * Math.max(1, fontScale)) }]}
           accessibilityLabel="আপনার প্রশ্ন"
         />
         <Pressable

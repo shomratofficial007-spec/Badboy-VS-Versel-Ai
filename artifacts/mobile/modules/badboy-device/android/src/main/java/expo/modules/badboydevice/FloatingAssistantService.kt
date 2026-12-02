@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -21,6 +22,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.TextView
 import android.widget.LinearLayout
@@ -33,8 +35,27 @@ class FloatingAssistantService : Service() {
   private var statusLabel: TextView? = null
   private var logoView: TextView? = null
   private var logoAnimator: ObjectAnimator? = null
+  private var restoreWidgetX: Int? = null
+  private var restoreWidgetY: Int? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val currentBubble = bubble ?: return
+    val currentParams = currentBubble.layoutParams as? WindowManager.LayoutParams
+    restoreWidgetX = currentParams?.x
+    restoreWidgetY = currentParams?.y
+    try {
+      windowManager?.removeView(currentBubble)
+    } catch (_: Exception) {
+      // The system may already have removed the overlay during rotation.
+    }
+    bubble = null
+    statusLabel = null
+    logoView = null
+    showBubble()
+  }
 
   private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -133,13 +154,23 @@ class FloatingAssistantService : Service() {
       textSize = 10f
       setTextColor(Color.rgb(160, 190, 215))
       maxLines = 1
+      ellipsize = android.text.TextUtils.TruncateAt.END
     }
     statusLabel = status
-    textColumn.addView(title, LinearLayout.LayoutParams(dp(92), dp(18)))
-    textColumn.addView(status, LinearLayout.LayoutParams(dp(92), dp(16)))
+    title.maxLines = 1
+    title.ellipsize = android.text.TextUtils.TruncateAt.END
+    textColumn.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    textColumn.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     mainContent.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)))
-    mainContent.addView(textColumn, LinearLayout.LayoutParams(dp(100), dp(42)))
-    bubbleView.addView(mainContent, LinearLayout.LayoutParams(0, dp(50), 1f))
+    mainContent.addView(textColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    val density = resources.displayMetrics.density
+    val screenWidthDp = (resources.displayMetrics.widthPixels / density).toInt()
+    val widgetWidthDp = VoiceWidgetLayoutPolicy.widthDp(screenWidthDp)
+    val widgetHeightDp = VoiceWidgetLayoutPolicy.heightDp(resources.configuration.fontScale)
+    val widgetWidthPx = dp(widgetWidthDp)
+    val widgetHeightPx = dp(widgetHeightDp)
+    val rowHeightPx = (widgetHeightPx - dp(12)).coerceAtLeast(dp(50))
+    bubbleView.addView(mainContent, LinearLayout.LayoutParams(0, rowHeightPx, 1f))
 
     val stopButton = TextView(this).apply {
       text = "■"
@@ -149,7 +180,7 @@ class FloatingAssistantService : Service() {
       contentDescription = "Close the active voice conversation, stop recording and speech, then return to Hey Badboy standby."
       setOnClickListener { BadboyJarvisBridge.requestVoiceStop() }
     }
-    bubbleView.addView(stopButton, LinearLayout.LayoutParams(dp(24), dp(46)))
+    bubbleView.addView(stopButton, LinearLayout.LayoutParams(dp(24), rowHeightPx))
 
     val closeButton = TextView(this).apply {
       text = "×"
@@ -159,7 +190,7 @@ class FloatingAssistantService : Service() {
       contentDescription = "Hide floating widget without stopping the voice session."
       setOnClickListener { hideBubble() }
     }
-    bubbleView.addView(closeButton, LinearLayout.LayoutParams(dp(28), dp(46)))
+    bubbleView.addView(closeButton, LinearLayout.LayoutParams(dp(28), rowHeightPx))
 
     val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -168,17 +199,26 @@ class FloatingAssistantService : Service() {
       WindowManager.LayoutParams.TYPE_PHONE
     }
 
+    val statusBarResource = resources.getIdentifier("status_bar_height", "dimen", "android")
+    val navigationBarResource = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+    val statusBarInset = if (statusBarResource > 0) resources.getDimensionPixelSize(statusBarResource) else 0
+    val navigationBarInset = if (navigationBarResource > 0) resources.getDimensionPixelSize(navigationBarResource) else 0
+    val minY = statusBarInset.coerceAtLeast(0)
+    val maxX = VoiceWidgetLayoutPolicy.maxOffset(resources.displayMetrics.widthPixels, widgetWidthPx)
+    val maxY = VoiceWidgetLayoutPolicy.maxOffset(resources.displayMetrics.heightPixels, widgetHeightPx, navigationBarInset).coerceAtLeast(minY)
     val params = WindowManager.LayoutParams(
-      dp(194),
-      dp(62),
+      widgetWidthPx,
+      widgetHeightPx,
       overlayType,
       WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
       PixelFormat.TRANSLUCENT,
     ).apply {
       gravity = Gravity.END or Gravity.TOP
-      x = dp(16)
-      y = dp(180)
+      x = (restoreWidgetX ?: dp(16)).coerceIn(0, maxX)
+      y = (restoreWidgetY ?: dp(180)).coerceIn(minY, maxY)
     }
+    restoreWidgetX = null
+    restoreWidgetY = null
 
     var downX = 0f
     var downY = 0f
@@ -202,13 +242,13 @@ class FloatingAssistantService : Service() {
           val dx = event.rawX - downX
           val dy = event.rawY - downY
           if (abs(dx) > dp(8) || abs(dy) > dp(8)) moved = true
-          val maxX = (resources.displayMetrics.widthPixels - dp(194)).coerceAtLeast(0)
-          val statusBarResource = resources.getIdentifier("status_bar_height", "dimen", "android")
-          val navigationBarResource = resources.getIdentifier("navigation_bar_height", "dimen", "android")
-          val statusBarInset = if (statusBarResource > 0) resources.getDimensionPixelSize(statusBarResource) else 0
-          val navigationBarInset = if (navigationBarResource > 0) resources.getDimensionPixelSize(navigationBarResource) else 0
-          val minY = statusBarInset.coerceAtLeast(0)
-          val maxY = (resources.displayMetrics.heightPixels - navigationBarInset - dp(62)).coerceAtLeast(minY)
+          val maxX = VoiceWidgetLayoutPolicy.maxOffset(resources.displayMetrics.widthPixels, params.width)
+          val currentStatusBarResource = resources.getIdentifier("status_bar_height", "dimen", "android")
+          val currentNavigationBarResource = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+          val currentStatusBarInset = if (currentStatusBarResource > 0) resources.getDimensionPixelSize(currentStatusBarResource) else 0
+          val currentNavigationBarInset = if (currentNavigationBarResource > 0) resources.getDimensionPixelSize(currentNavigationBarResource) else 0
+          val minY = currentStatusBarInset.coerceAtLeast(0)
+          val maxY = VoiceWidgetLayoutPolicy.maxOffset(resources.displayMetrics.heightPixels, params.height, currentNavigationBarInset).coerceAtLeast(minY)
           params.x = (startX - dx.toInt()).coerceIn(0, maxX)
           params.y = (startY + dy.toInt()).coerceIn(minY, maxY)
           try {

@@ -16,13 +16,13 @@
   "private": true,
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261019.1",
-    "prettier": "^3.9.6",
-    "typescript": "~5.9.3",
-    "wrangler": "^4.152.0",
     "@eslint/js": "^9.39.3",
     "eslint": "^9.39.3",
+    "prettier": "^3.9.6",
+    "typescript": "~5.9.3",
     "typescript-eslint": "^8.72.1",
-    "vitest": "^4.1.6"
+    "vitest": "^4.1.6",
+    "wrangler": "^4.152.0"
   },
   "packageManager": "pnpm@10.8.1",
   "pnpm": {
@@ -39,6 +39,9 @@
       "ws@^7.0.0": "7.5.14",
       "ws@^8.0.0": "8.23.1",
       "terser": "5.51.4"
+    },
+    "patchedDependencies": {
+      "expo-speech-recognition@57.1.1": "patches/expo-speech-recognition@57.1.1.patch"
     }
   }
 }
