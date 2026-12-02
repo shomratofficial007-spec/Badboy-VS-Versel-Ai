@@ -1,4 +1,4 @@
-/** Convert a selected locale (for example, bn-BD or hi-IN) to the ISO-639-1 language code expected by the transcription API. */
+/** Convert a locale to ISO-639-1; an empty locale leaves language detection to the transcription provider. */
 export function getTranscriptionLanguageCode(language: string): string {
   const normalized = language.trim().toLowerCase();
   if (!normalized) return '';
