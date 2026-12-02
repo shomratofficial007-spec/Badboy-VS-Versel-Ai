@@ -156,7 +156,8 @@ class BadboyWakeWordService : Service() {
   ema=.5*p+.5*ema
   if(ema>=threshold)streak++ else streak=0
   val now=System.currentTimeMillis()
-  if(streak>=2 && now-last>=700){
+  // Require three consecutive above-threshold model windows to reject brief transients.
+  if(streak>=3 && now-last>=700){
    last=now;streak=0;running=false
    // Release microphone ownership before notifying JavaScript to start command recording.
    try{audio?.stop()}catch(_:Exception){}
