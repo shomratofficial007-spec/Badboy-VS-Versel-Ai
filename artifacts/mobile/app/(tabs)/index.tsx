@@ -148,6 +148,7 @@ export default function ChatScreen() {
   const wakeFollowupTokenRef = useRef(0);
   const wakeResumePromiseRef = useRef<Promise<void> | null>(null);
   const wakeWordAllowedRef = useRef(false);
+  const microphonePermissionDeniedRef = useRef(false);
   wakeWordAllowedRef.current = Platform.OS === 'android' && settings.voiceProcessingConsent && settings.wakeWordEnabled && settings.voiceInputEnabled;
 
   useEffect(() => {
@@ -229,6 +230,10 @@ export default function ChatScreen() {
 
   const resumeWakeWord = useCallback(async () => {
     if (!voiceSessionActiveRef.current || voiceSessionModeRef.current === 'manual') return;
+    if (microphonePermissionDeniedRef.current) {
+      voiceSessionActiveRef.current = false;
+      return;
+    }
     // Recording completion and sendMessage can both request a resume. Share one
     // in-flight operation so they cannot race two native service starts.
     if (wakeResumePromiseRef.current) {
@@ -310,7 +315,10 @@ export default function ChatScreen() {
 
   const ensureVoiceMicrophonePermission = useCallback(async () => {
     const currentPermission = await getRecordingPermissionsAsync();
-    if (currentPermission.granted) return true;
+    if (currentPermission.granted) {
+      microphonePermissionDeniedRef.current = false;
+      return true;
+    }
 
     const proceed = await new Promise<boolean>((resolve) => {
       Alert.alert(
@@ -324,6 +332,7 @@ export default function ChatScreen() {
       );
     });
     if (!proceed) {
+      microphonePermissionDeniedRef.current = true;
       setError('মাইক্রোফোন অনুমতি ছাড়া Voice Input চালানো যাবে না।');
       return false;
     }
@@ -331,6 +340,7 @@ export default function ChatScreen() {
     const permission = await requestRecordingPermissionsAsync();
     if (permission.granted) return true;
 
+    microphonePermissionDeniedRef.current = true;
     setError('মাইক্রোফোন অনুমতি দেওয়া হয়নি। Android App Info থেকে Microphone permission চালু করুন।');
     if (!permission.canAskAgain) {
       Alert.alert(
