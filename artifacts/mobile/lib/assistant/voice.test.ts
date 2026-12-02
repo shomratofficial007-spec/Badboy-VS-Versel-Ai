@@ -223,6 +223,7 @@ test('Web Speech API streams interim/final transcripts, detects Hey Badboy and f
     value: { SpeechRecognition: FakeRecognition, isSecureContext: true },
   });
   const transcripts: Array<[string, boolean]> = [];
+  const confidences: Array<number | null> = [];
   const errors: string[] = [];
   let wakeCount = 0;
   let doneCount = 0;
@@ -230,6 +231,7 @@ test('Web Speech API streams interim/final transcripts, detects Hey Badboy and f
     const cancel = dictateOnce({
       lang: 'bn-BD',
       onTranscript: (text, final) => transcripts.push([text, final]),
+      onConfidence: (confidence) => confidences.push(confidence),
       onWakeWordDetected: () => { wakeCount += 1; },
       onError: (error) => errors.push(error ?? ''),
       onDone: () => { doneCount += 1; },
@@ -238,17 +240,18 @@ test('Web Speech API streams interim/final transcripts, detects Hey Badboy and f
     assert.equal(instance.lang, 'bn-BD');
     instance.onresult({
       resultIndex: 0,
-      results: [{ isFinal: false, length: 1, 0: { transcript: 'Hey Badboy' } }],
+      results: [{ isFinal: false, length: 1, 0: { transcript: 'Hey Badboy', confidence: 0.61 } }],
     });
     instance.onresult({
       resultIndex: 0,
-      results: [{ isFinal: true, length: 1, 0: { transcript: 'Hey Badboy, কেমন আছো?' } }],
+      results: [{ isFinal: true, length: 1, 0: { transcript: 'Hey Badboy, কেমন আছো?', confidence: 0.93 } }],
     });
     assert.deepEqual(transcripts, [
       ['Hey Badboy', false],
       ['Hey Badboy, কেমন আছো?', true],
     ]);
     assert.equal(wakeCount, 2);
+    assert.deepEqual(confidences, [0.61, 0.93]);
     assert.equal(instance.stopped, true);
     assert.equal(doneCount, 1);
     instance.onend();
