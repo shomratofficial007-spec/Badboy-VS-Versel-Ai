@@ -5,6 +5,8 @@
 // so callers must gate it behind the user's voice-processing consent.
 // Text-to-speech runs through native TTS engine on mobile or browser local voices on web.
 
+import { sanitizeSpeechText } from './speechText';
+
 function getPlatformOS(): string {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -833,7 +835,9 @@ export function speak(
   callbacks: SpeechLifecycleCallbacks = {},
   voiceIdentifier?: string | null,
 ): boolean {
-  const clean = text.trim().slice(0, 4000);
+  // Sanitize once before provider selection so cloud, native/local and browser TTS
+  // all receive identical speech-only text while the chat's visible source stays intact.
+  const clean = sanitizeSpeechText(text.trim().slice(0, 4000));
   if (!clean) {
     callbacks.onError?.(new Error('পড়ে শোনানোর মতো কোনো লেখা নেই।'));
     return false;
