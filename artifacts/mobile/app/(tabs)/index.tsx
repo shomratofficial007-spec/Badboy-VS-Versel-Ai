@@ -558,7 +558,7 @@ export default function ChatScreen() {
         });
       }
     }
-  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, voiceMode]);
+  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, startVoiceCapture, voiceMode]);
 
   const requestImprovement = useCallback(async () => {
     const lastUserMessage = [...messages].reverse().find((item) => item.role === 'user');
@@ -658,6 +658,12 @@ export default function ChatScreen() {
 
   useEffect(() => {
     return () => {
+      if (wakeFollowupTimerRef.current) {
+        clearTimeout(wakeFollowupTimerRef.current);
+        wakeFollowupTimerRef.current = null;
+      }
+      voiceSessionModeRef.current = null;
+      voiceSessionActiveRef.current = false;
       if (!audioRecordingStartedRef.current) return;
       audioRecordingStartedRef.current = false;
         void audioRecorder
@@ -683,7 +689,7 @@ export default function ChatScreen() {
       return;
     }
 
-    if (voiceSessionModeRef.current === 'manual' && !listening && !transcribing) {
+    if (voiceSessionModeRef.current === 'manual' && (!listening || transcribing)) {
       setVoiceSession(null);
       voiceSessionActiveRef.current = false;
       if (audioRecordingStartedRef.current) {
@@ -730,8 +736,9 @@ export default function ChatScreen() {
         }
         await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
         await audioRecorder.prepareToRecordAsync();
-        setVoiceSession('manual');
-        await startVoiceCapture('manual');
+        const requestedMode = voiceSessionModeRef.current ?? 'manual';
+        setVoiceSession(requestedMode);
+        await startVoiceCapture(requestedMode);
       } catch (cause) {
         audioRecordingStartedRef.current = false;
             setListening(false);
@@ -1527,7 +1534,7 @@ export default function ChatScreen() {
           onPress={() => void toggleVoice()}
           accessibilityRole="button"
           accessibilityLabel={transcribing ? 'কথা রূপান্তর হচ্ছে' : voiceSessionMode === 'manual' || listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
-          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || transcribing}
+          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent}
           style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' ? colors.primary : colors.secondary, opacity: transcribing ? 0.65 : 1 }]}
         >
           {listening || transcribing || voiceSessionMode === 'manual'
