@@ -1163,8 +1163,15 @@ export default function ChatScreen() {
     };
     void startWakeWordIfPermitted();
     const appStateSubscription = AppState.addEventListener('change', (state) => {
-      if (state !== 'active' || !active || wakeWordAllowedRef.current) return;
-      // Re-check runtime permissions after the user returns from Android Settings.
+      if (
+        state !== 'active' ||
+        !active ||
+        voiceSessionModeRef.current !== null ||
+        voiceSessionActiveRef.current ||
+        wakeHandoffRef.current ||
+        wakeResumePromiseRef.current
+      ) return;
+      // Re-check runtime permissions and restore standby capture after Android Settings/app resume.
       wakeWordAllowedRef.current = true;
       void startWakeWordIfPermitted();
     });
