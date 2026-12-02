@@ -282,6 +282,7 @@ test('Settings exposes voice consent, input/output, auto-submit and wake-word co
     'Auto Submit Voice Input',
     'Hey Badboy Wake Word',
   ];
+  assert.equal(switchHandlers.some((item) => item.label === 'Auto Speak Replies'), false);
   for (const title of enabledControls) {
     const control = switchHandlers.find((item) => item.label === title);
     assert.ok(control, `missing Settings control: ${title}`);
