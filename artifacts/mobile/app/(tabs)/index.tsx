@@ -76,6 +76,11 @@ import {
 
 const VOICE_RECORDING_OPTIONS = {
   ...RecordingPresets.HIGH_QUALITY,
+  // Android VOICE_COMMUNICATION asks the platform to use AEC/AGC when available.
+  android: {
+    ...RecordingPresets.HIGH_QUALITY.android,
+    audioSource: 'voice_communication',
+  },
   isMeteringEnabled: true,
 };
 
