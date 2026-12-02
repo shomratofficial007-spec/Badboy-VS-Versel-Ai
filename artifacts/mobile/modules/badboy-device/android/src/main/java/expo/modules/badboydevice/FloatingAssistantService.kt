@@ -87,7 +87,8 @@ class FloatingAssistantService : Service() {
             if (!hidden && bubble == null) showBubble()
           }
         }
-        START_STICKY
+        // Only the authenticated app may restore the overlay after a process restart.
+        START_NOT_STICKY
       }
     } catch (_: Exception) {
       // Android may reject a foreground-service start if permission or OS
