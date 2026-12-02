@@ -885,7 +885,7 @@ export default function ChatScreen() {
     setVoiceSession('wake');
     setWakeDetected(false);
     await toggleVoice();
-  }, [audioRecorder, finishRecordedVoice, resumeWakeWord, settings.voiceOutputEnabled, setVoiceSession, toggleVoice]);
+  }, [finishRecordedVoice, resumeWakeWord, settings.voiceOutputEnabled, setVoiceSession, toggleVoice]);
 
   // Android foreground microphone service is started only after voice consent and permission.
   const wakeHandoffRef = useRef(false);
@@ -1684,7 +1684,7 @@ export default function ChatScreen() {
             onPress={() => void toggleLiveVoiceConversation()}
             accessibilityRole="button"
             accessibilityLabel={voiceSessionMode === 'wake' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
-            disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || transcribing || busy}
+            disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake') || (listening && voiceSessionMode === 'manual')}
             style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || transcribing || busy ? 0.45 : 1 }]}
           >
             <Feather name={voiceSessionMode === 'wake' ? 'phone-off' : 'headphones'} size={18} color={voiceSessionMode === 'wake' ? colors.primaryForeground : colors.foreground} />
