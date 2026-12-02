@@ -12,6 +12,7 @@ import {
   isSpeechConfidenceAcceptable,
   isVoiceTranscriptEligibleForAutoSubmit,
   resolveVoiceSubmission,
+  getVoiceStandbyNotificationText,
 } from './voiceConversation';
 
 test('Hey Badboy follow-up waits 25 seconds before returning to wake-word standby', () => {
@@ -106,4 +107,11 @@ test('voice submission resolves sent, not-sent, rejected and synchronously throw
   assert.deepEqual(await resolveVoiceSubmission(() => Promise.reject(failure)), { status: 'failed', error: failure });
   const synchronousFailure = new Error('send threw before returning a promise');
   assert.deepEqual(await resolveVoiceSubmission(() => { throw synchronousFailure; }), { status: 'failed', error: synchronousFailure });
+});
+
+test('standby notification only promises Hey Badboy when wake-word input and consent are enabled', () => {
+  assert.equal(getVoiceStandbyNotificationText(true, true, true), VOICE_STANDBY_NOTIFICATION_TEXT);
+  assert.match(getVoiceStandbyNotificationText(false, true, true), /Settings/);
+  assert.match(getVoiceStandbyNotificationText(true, false, true), /Settings/);
+  assert.match(getVoiceStandbyNotificationText(true, true, false), /Settings/);
 });
