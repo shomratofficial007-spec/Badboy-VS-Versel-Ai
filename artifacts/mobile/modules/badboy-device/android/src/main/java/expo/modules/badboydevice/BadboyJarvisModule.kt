@@ -3,6 +3,7 @@ package expo.modules.badboydevice
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.Settings
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -10,6 +11,9 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class BadboyJarvisModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("BadboyJarvis")
+    Events("onFloatingAssistantStopRequested")
+    OnCreate { BadboyJarvisBridge.emitStop = { sendEvent("onFloatingAssistantStopRequested", Bundle()) } }
+    OnDestroy { BadboyJarvisBridge.emitStop = null }
     Function("canDrawOverlays") {
       appContext.reactContext?.let { Settings.canDrawOverlays(it) } ?: false
     }
@@ -65,4 +69,9 @@ class BadboyJarvisModule : Module() {
       BadboyScreenReaderService.readCurrentScreen(context.packageName) ?: throw IllegalStateException("No readable screen is currently available.")
     }
   }
+}
+
+internal object BadboyJarvisBridge {
+  @Volatile var emitStop: (() -> Unit)? = null
+  fun requestVoiceStop() { emitStop?.invoke() }
 }
