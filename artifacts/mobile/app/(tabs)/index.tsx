@@ -75,7 +75,6 @@ import {
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
-  isSpeechConfidenceAcceptable,
   isVoiceTranscriptEligibleForAutoSubmit,
 } from '@/lib/assistant/voiceConversation';
 
