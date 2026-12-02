@@ -867,16 +867,7 @@ export default function ChatScreen() {
       voiceSessionActiveRef.current = false;
       stopSpeaking();
       if (audioRecordingStartedRef.current) {
-        try {
-          await audioRecorder.stop();
-          await finishRecordedVoice();
-        } catch (cause) {
-          audioRecordingStartedRef.current = false;
-          setListening(false);
-          setError(cause instanceof Error ? cause.message : 'লাইভ ভয়েস বন্ধ করা যায়নি।');
-          voiceSessionActiveRef.current = true;
-          await resumeWakeWord();
-        }
+        await finishRecordedVoice();
       } else {
         setListening(false);
         await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
