@@ -1,5 +1,8 @@
 export const WAKE_WORD_FOLLOWUP_TIMEOUT_MS = 25_000;
 
+/** Exact offline/standby notification shown after the user closes a voice session. */
+export const VOICE_STANDBY_NOTIFICATION_TEXT = "Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’";
+
 /** Safety cap for a single spoken turn; continuous sessions start a fresh turn afterwards. */
 export const VOICE_MAX_RECORDING_MS = 120_000;
 
