@@ -7,13 +7,15 @@
 
 import { sanitizeSpeechText } from './speechText';
 
-function supportsNativeContinuousRecognition(): boolean {
+export function supportsNativeContinuousRecognition(
+  platformOS = getPlatformOS(),
+  platformVersion?: unknown,
+): boolean {
+  if (platformOS !== 'android') return true;
   try {
     // Android's continuous SpeechRecognizer mode is supported from API 33.
     // Older Android versions use the serialized end -> restart fallback.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const version = require('react-native')?.Platform?.Version;
-    if (getPlatformOS() !== 'android') return true;
+    const version = platformVersion ?? require('react-native')?.Platform?.Version;
     const apiLevel = typeof version === 'number' ? version : Number.parseInt(String(version), 10);
     return Number.isFinite(apiLevel) && apiLevel >= 33;
   } catch {
