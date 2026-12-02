@@ -6,6 +6,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Alert,
   Animated,
   FlatList,
@@ -129,6 +130,26 @@ export default function ChatScreen() {
   const [transcribing, setTranscribing] = useState(false);
   const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | 'live' | null>(null);
   const [voiceStandbyOffline, setVoiceStandbyOffline] = useState(false);
+  const keyboardVisibleRef = useRef(false);
+
+  useEffect(() => {
+    const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
+      keyboardVisibleRef.current = true;
+    });
+    const hideSubscription = Keyboard.addListener('keyboardDidHide', () => {
+      keyboardVisibleRef.current = false;
+    });
+    const backSubscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!keyboardVisibleRef.current) return false;
+      Keyboard.dismiss();
+      return true;
+    });
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+      backSubscription.remove();
+    };
+  }, []);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [wakeDetected, setWakeDetected] = useState(false);
   const [selectedLang, setSelectedLang] = useState<string>(settings.voiceLanguage);
