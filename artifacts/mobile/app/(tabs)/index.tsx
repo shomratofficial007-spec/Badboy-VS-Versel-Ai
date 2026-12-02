@@ -963,12 +963,13 @@ export default function ChatScreen() {
 
     if (audioRecordingStartedRef.current) {
       await finishRecordedVoice();
-    } else {
-      setListening(false);
-      await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
-      voiceSessionActiveRef.current = true;
-      await resumeWakeWord();
     }
+    setListening(false);
+    await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
+    // Closing the conversation must leave the low-power Hey Badboy listener
+    // available so the user can reactivate the floating voice experience.
+    voiceSessionActiveRef.current = true;
+    await resumeWakeWord();
   }, [busy, finishRecordedVoice, resumeWakeWord, setVoiceSession]);
 
   useEffect(() => {
