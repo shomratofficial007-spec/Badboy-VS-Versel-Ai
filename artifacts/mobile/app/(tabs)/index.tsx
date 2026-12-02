@@ -77,6 +77,7 @@ import {
   VOICE_STANDBY_NOTIFICATION_TEXT,
   isVoiceTranscriptEligibleForAutoSubmit,
   isVoiceActivityFrame,
+  updateVoiceActivityWindow,
 } from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
@@ -862,36 +863,33 @@ export default function ChatScreen() {
 
     const now = Date.now();
     if (isVoiceActivityFrame(meter)) {
-      if (
-        !voiceActivityWindowStartedAtRef.current ||
-        now - voiceActivityWindowStartedAtRef.current > VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS
-      ) {
-        voiceActivityWindowStartedAtRef.current = now;
-        voiceActivityFramesRef.current = 0;
-      }
-      voiceActivityFramesRef.current += 1;
-      if (
-        speechDetectedRef.current ||
-        shouldConfirmVoiceActivity(
-          voiceActivityFramesRef.current,
-          now - voiceActivityWindowStartedAtRef.current,
-        )
-      ) {
+      if (speechDetectedRef.current) {
         if (wakeFollowupTimerRef.current) {
           clearTimeout(wakeFollowupTimerRef.current);
           wakeFollowupTimerRef.current = null;
         }
-        speechDetectedRef.current = true;
         lastVoiceActivityAtRef.current = now;
+      } else {
+        const activityWindow = updateVoiceActivityWindow(
+          meter,
+          now,
+          voiceActivityFramesRef.current,
+          voiceActivityWindowStartedAtRef.current,
+        );
+        voiceActivityFramesRef.current = activityWindow.frameCount;
+        voiceActivityWindowStartedAtRef.current = activityWindow.startedAt;
+        if (activityWindow.confirmed) {
+          if (wakeFollowupTimerRef.current) {
+            clearTimeout(wakeFollowupTimerRef.current);
+            wakeFollowupTimerRef.current = null;
+          }
+          speechDetectedRef.current = true;
+          lastVoiceActivityAtRef.current = now;
+        }
       }
       return;
     }
-    // Before speech is confirmed, require consecutive active meter frames.
-    // A transient impact followed by silence must not accumulate into a false voice trigger.
-    if (!speechDetectedRef.current) {
-      voiceActivityFramesRef.current = 0;
-      voiceActivityWindowStartedAtRef.current = 0;
-    }
+    // updateVoiceActivityWindow resets pre-speech confirmation on every silent frame.
     if (shouldStopVoiceRecordingForSilence(
       meter,
       speechDetectedRef.current,
