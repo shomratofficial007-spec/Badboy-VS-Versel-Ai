@@ -34,8 +34,11 @@ class FloatingAssistantService : Service() {
 
   override fun onBind(intent: Intent?): IBinder? = null
 
+  private val mainHandler = Handler(Looper.getMainLooper())
+
   override fun onCreate() {
     super.onCreate()
+    activeInstance = this
     windowManager = getSystemService(WINDOW_SERVICE) as? WindowManager
   }
 
@@ -353,6 +356,7 @@ class FloatingAssistantService : Service() {
 
   override fun onDestroy() {
     hideBubble()
+    if (activeInstance === this) activeInstance = null
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
       stopForeground(STOP_FOREGROUND_REMOVE)
     } else {
@@ -365,6 +369,18 @@ class FloatingAssistantService : Service() {
   private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
   companion object {
+    @Volatile private var activeInstance: FloatingAssistantService? = null
+
+    fun hideActiveWidget() {
+      val service = activeInstance ?: return
+      service.mainHandler.post { service.hideBubble() }
+    }
+
+    fun updateActiveStatus(status: String) {
+      val service = activeInstance ?: return
+      service.mainHandler.post { service.updateStatus(status) }
+    }
+
     const val ACTION_HIDE_WIDGET = "com.badboyai.action.HIDE_FLOATING_WIDGET"
     const val ACTION_UPDATE_STATUS = "com.badboyai.action.UPDATE_FLOATING_STATUS"
     const val EXTRA_STATUS = "com.badboyai.extra.FLOATING_STATUS"
