@@ -38,9 +38,9 @@ test('wake-word conversation submits every turn even when auto-submit is off', (
   assert.equal(shouldAutoSubmitVoiceTranscript(true, 'wake'), true);
 });
 
-test('continuous sessions continue only when the mode and auto-submit policy allow it', () => {
+test('only an explicit Hey Badboy wake-word session can automatically restart capture', () => {
   assert.equal(shouldContinueVoiceSession('manual', false), false);
-  assert.equal(shouldContinueVoiceSession('manual', true), true);
+  assert.equal(shouldContinueVoiceSession('manual', true), false);
   assert.equal(shouldContinueVoiceSession('wake', false), true);
   assert.equal(shouldContinueVoiceSession('wake', true), true);
   assert.equal(shouldContinueVoiceSession(null, true), false);
