@@ -25,9 +25,9 @@ export function sanitizeSpeechText(input: string): string {
 
     const previous = characters[index - 1] ?? '';
     const next = characters[index + 1] ?? '';
-    if (character === '.' && /\p{N}/u.test(previous) && /\p{N}/u.test(next)) {
+    if (/[.,]/u.test(character) && /\p{N}/u.test(previous) && /\p{N}/u.test(next)) {
       output += character;
-    } else if (/[.!?。！？।]/u.test(character)) {
+    } else if (/[.!?,;:،؛。！？।]/u.test(character)) {
       output += '\n';
     } else {
       output += ' ';

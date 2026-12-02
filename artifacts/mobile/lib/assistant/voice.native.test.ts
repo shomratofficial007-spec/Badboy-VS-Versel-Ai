@@ -185,7 +185,7 @@ test('native TTS honors the selected installed voice and reports playback lifecy
     onDone: () => events.push('done'),
     onError: () => events.push('error'),
   }, 'bn-installed-voice'), true);
-  assert.equal(nativeTtsText, 'হ্যালো Badboy\nAI user 100 more');
+  assert.equal(nativeTtsText, 'হ্যালো\nBadboy\nAI user 100 more');
   assert.equal(nativeTtsOptions.language, 'bn-BD');
   assert.equal(nativeTtsOptions.voice, 'bn-installed-voice');
   assert.equal(nativeTtsOptions.pitch, 1);
