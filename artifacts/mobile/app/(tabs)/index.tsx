@@ -345,6 +345,7 @@ export default function ChatScreen() {
       }
 
       voiceSessionActiveRef.current = false;
+      wakeWordAllowedRef.current = false;
       setError(lastError);
     })();
 
@@ -1137,15 +1138,24 @@ export default function ChatScreen() {
     const statusSubscription = subscribeToWakeWordStatus((status) => {
       if (!active || !wakeWordAllowedRef.current) return;
       if (status.state === 'error') {
+        wakeWordAllowedRef.current = false;
         setError(status.message ?? 'Hey Badboy-এর wake listener বন্ধ হয়ে গেছে।');
       }
     });
     void ensureVoiceMicrophonePermission().then((permissionGranted) => {
-      if (!active || !permissionGranted) return;
+      if (!active) return;
+      if (!permissionGranted) {
+        wakeWordAllowedRef.current = false;
+        return;
+      }
       return startOfflineWakeWord().then((status) => {
-        if (status.state === 'error') setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
+        if (status.state === 'error') {
+          wakeWordAllowedRef.current = false;
+          setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
+        }
       });
     }).catch((cause) => {
+      wakeWordAllowedRef.current = false;
       if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
     });
     return () => {
@@ -1332,7 +1342,7 @@ export default function ChatScreen() {
   };
 
   const floatingVoiceStatus = voiceStandbyOffline
-    ? getVoiceStandbyNotificationText(settings.wakeWordEnabled, settings.voiceInputEnabled, settings.voiceProcessingConsent)
+    ? getVoiceStandbyNotificationText(settings.wakeWordEnabled, settings.voiceInputEnabled, settings.voiceProcessingConsent, wakeWordAllowedRef.current)
     : transcribing
     ? 'কথা লেখা হচ্ছে…'
     : listening && liveTranscript
