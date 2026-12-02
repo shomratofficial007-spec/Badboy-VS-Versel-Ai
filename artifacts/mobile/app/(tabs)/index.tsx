@@ -131,6 +131,7 @@ export default function ChatScreen() {
   const audioRecorderState = useAudioRecorderState(audioRecorder, 250);
   const audioRecordingStartedRef = useRef(false);
   const transcriptionInFlightRef = useRef(false);
+  const voiceTurnFinalizingRef = useRef(false);
   const speechDetectedRef = useRef(false);
   const lastVoiceActivityAtRef = useRef(0);
   const voiceSessionActiveRef = useRef(false);
@@ -413,7 +414,7 @@ export default function ChatScreen() {
       if (voiceSessionActiveRef.current) {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
-        if (activeMode) await startVoiceCapture(activeMode);
+        if (activeMode && !voiceTurnFinalizingRef.current) await startVoiceCapture(activeMode);
       }
       setTimeout(() => {
         void openYouTubeUrl(url, appUrl);
@@ -432,7 +433,7 @@ export default function ChatScreen() {
       if (voiceSessionActiveRef.current) {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
-        if (activeMode) await startVoiceCapture(activeMode);
+        if (activeMode && !voiceTurnFinalizingRef.current) await startVoiceCapture(activeMode);
       }
       if (!voiceSessionActiveRef.current && isDictationAvailable() && settings.voiceProcessingConsent) {
         setTimeout(() => {
@@ -546,7 +547,7 @@ export default function ChatScreen() {
       if (voiceSessionActiveRef.current) {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
-        if (activeMode) await startVoiceCapture(activeMode);
+        if (activeMode && !voiceTurnFinalizingRef.current) await startVoiceCapture(activeMode);
       } else if (voiceMode && settings.voiceOutputEnabled && answer.content.trim()) {
         await new Promise<void>((resolve) => {
           setSpeakingMessageId(answer.id);
@@ -600,6 +601,7 @@ export default function ChatScreen() {
   const finishRecordedVoice = useCallback(async () => {
     if (!audioRecordingStartedRef.current || transcriptionInFlightRef.current) return;
     transcriptionInFlightRef.current = true;
+    voiceTurnFinalizingRef.current = true;
     audioRecordingStartedRef.current = false;
     setTranscribing(true);
     let recordingUri: string | null = null;
@@ -629,11 +631,17 @@ export default function ChatScreen() {
       setListening(false);
       setTranscribing(false);
       transcriptionInFlightRef.current = false;
-      // If recording/transcription failed before sendMessage owned the turn,
-      // restore offline wake-word listening instead of leaving the assistant idle.
-      if (!voiceSessionModeRef.current) await resumeWakeWord();
+      voiceTurnFinalizingRef.current = false;
+      const activeMode = voiceSessionModeRef.current;
+      if (activeMode && voiceSessionActiveRef.current) {
+        await startVoiceCapture(activeMode);
+      } else if (!activeMode) {
+        // If recording/transcription failed before sendMessage owned the turn,
+        // restore offline wake-word listening instead of leaving the assistant idle.
+        await resumeWakeWord();
+      }
     }
-  }, [audioRecorder, resumeWakeWord, selectedLang, sendMessage, settings.autoSubmitVoice]);
+  }, [audioRecorder, resumeWakeWord, selectedLang, sendMessage, settings.autoSubmitVoice, startVoiceCapture]);
 
   useEffect(() => {
     if (!updateVoiceRecordingLifecycle(
