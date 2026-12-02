@@ -50,9 +50,19 @@ class FloatingAssistantService : Service() {
       } else {
         startForegroundCompat()
         when (intent?.action) {
-          ACTION_HIDE_WIDGET -> hideBubble()
+          ACTION_HIDE_WIDGET -> {
+            getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(WIDGET_HIDDEN, true).apply()
+            hideBubble()
+          }
+          ACTION_SHOW_WIDGET -> {
+            getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(WIDGET_HIDDEN, false).apply()
+            if (bubble == null) showBubble()
+          }
           ACTION_UPDATE_STATUS -> updateStatus(intent.getStringExtra(EXTRA_STATUS) ?: "Badboy প্রস্তুত")
-          else -> if (bubble == null) showBubble()
+          else -> {
+            val hidden = getSharedPreferences(PREFERENCES, MODE_PRIVATE).getBoolean(WIDGET_HIDDEN, false)
+            if (!hidden && bubble == null) showBubble()
+          }
         }
         START_STICKY
       }
@@ -373,6 +383,7 @@ class FloatingAssistantService : Service() {
 
     fun hideActiveWidget() {
       val service = activeInstance ?: return
+      service.getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(WIDGET_HIDDEN, true).apply()
       service.mainHandler.post { service.hideBubble() }
     }
 
@@ -382,8 +393,11 @@ class FloatingAssistantService : Service() {
     }
 
     const val ACTION_HIDE_WIDGET = "com.badboyai.action.HIDE_FLOATING_WIDGET"
+    const val ACTION_SHOW_WIDGET = "com.badboyai.action.SHOW_FLOATING_WIDGET"
     const val ACTION_UPDATE_STATUS = "com.badboyai.action.UPDATE_FLOATING_STATUS"
     const val EXTRA_STATUS = "com.badboyai.extra.FLOATING_STATUS"
+    private const val PREFERENCES = "badboy_jarvis_widget"
+    private const val WIDGET_HIDDEN = "floating_widget_hidden"
     private const val NOTIFICATION_ID = 7101
     private const val NOTIFICATION_REQUEST_CODE = 7102
     private const val LONG_PRESS_MS = 650L
