@@ -1175,6 +1175,10 @@ export default function ChatScreen() {
           return;
         }
         const status = await startOfflineWakeWord();
+        if (!active) {
+          await stopOfflineWakeWord().catch(() => undefined);
+          return;
+        }
         if (status.state === 'listening') setWakeWordReady(true);
         if (status.state === 'error') {
           wakeWordAllowedRef.current = false;
@@ -1183,8 +1187,10 @@ export default function ChatScreen() {
         }
       } catch (cause) {
         wakeWordAllowedRef.current = false;
-        setWakeWordReady(false);
-        if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
+        if (active) {
+          setWakeWordReady(false);
+          setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
+        }
       } finally {
         wakePermissionCheckInFlightRef.current = false;
       }
