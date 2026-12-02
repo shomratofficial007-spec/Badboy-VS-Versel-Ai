@@ -60,7 +60,7 @@ import { createStreamChunkBuffer } from '@/lib/assistant/streamChunkBuffer';
 import { createChatLatencyTracker } from '@/lib/assistant/chatLatencyMetrics';
 import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryContext';
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
-import { readVisibleScreenText } from '@/lib/assistant/jarvis';
+import { readVisibleScreenText, setFloatingAssistantStatus } from '@/lib/assistant/jarvis';
 import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
 import {
   shouldAutoSubmitVoiceTranscript,
@@ -1170,6 +1170,23 @@ export default function ChatScreen() {
     if (!settings.onlineAI) return colors.destructive;
     return colors.secondaryForeground;
   };
+
+  const floatingVoiceStatus = transcribing
+    ? 'কথা লেখা হচ্ছে…'
+    : listening
+      ? 'শুনছি…'
+      : speakingMessageId
+        ? 'বলছি…'
+        : busy
+          ? 'ভাবছি…'
+          : voiceSessionMode === 'wake' || voiceSessionMode === 'live'
+            ? 'লাইভ ভয়েস চালু · কথা বলুন'
+            : 'Badboy প্রস্তুত';
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !settings.floatingAssistantEnabled) return;
+    void setFloatingAssistantStatus(floatingVoiceStatus).catch(() => undefined);
+  }, [floatingVoiceStatus, settings.floatingAssistantEnabled]);
 
   const openYouTubeUrl = async (webUrl: string, appUrl: string) => {
     try {
