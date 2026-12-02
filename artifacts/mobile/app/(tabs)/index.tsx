@@ -769,7 +769,7 @@ export default function ChatScreen() {
         await resumeWakeWord();
       }
     }
-  }, [audioRecorder, resumeWakeWord, selectedLang, sendMessage, setVoiceSession, settings.autoSubmitVoice, startVoiceCapture]);
+  }, [audioRecorder, resumeWakeWord, sendMessage, setVoiceSession, settings.autoSubmitVoice, startVoiceCapture]);
 
   useEffect(() => {
     if (!updateVoiceRecordingLifecycle(
