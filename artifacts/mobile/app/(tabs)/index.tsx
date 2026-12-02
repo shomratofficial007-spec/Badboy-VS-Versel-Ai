@@ -616,7 +616,7 @@ export default function ChatScreen() {
       await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
       setListening(false);
       setDraft(transcript);
-      if (settings.autoSubmitVoice || voiceSessionModeRef.current !== null) await sendMessage(transcript);
+      if (settings.autoSubmitVoice || voiceSessionModeRef.current !== null || voiceTurnFinalizingRef.current) await sendMessage(transcript);
     } catch (cause) {
       setError(
         cause instanceof Error
