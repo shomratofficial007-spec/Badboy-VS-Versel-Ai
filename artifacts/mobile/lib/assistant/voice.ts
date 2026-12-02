@@ -758,6 +758,11 @@ export const VOICE_SILENCE_DURATION_MS = 1400;
 export const VOICE_ACTIVITY_CONFIRMATION_FRAMES = 3;
 export const VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS = 1200;
 
+/** Ignore missing, non-finite, and below-threshold meter samples as non-speech frames. */
+export function isVoiceActivityFrame(metering: number | null | undefined): boolean {
+  return typeof metering === 'number' && Number.isFinite(metering) && metering > VOICE_SILENCE_THRESHOLD_DBFS;
+}
+
 /** Require multiple recent energy frames so a single impact is not treated as speech. */
 export function shouldConfirmVoiceActivity(
   frameCount: number,
