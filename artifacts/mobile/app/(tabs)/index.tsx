@@ -464,7 +464,7 @@ export default function ChatScreen() {
             // sendMessage lifecycle starts a fresh live capture after the reply,
             // preventing overlapping recognizers and assistant-audio feedback.
             if (activeMode === 'live') stopDictationRef.current?.();
-            void resolveVoiceSubmission(sendMessageRef.current(cleanTranscript)).then((result) => {
+            void resolveVoiceSubmission(() => sendMessageRef.current(cleanTranscript)).then((result) => {
               if (result.status === 'sent') return;
               voiceTranscriptSubmittedRef.current = false;
               if (result.status === 'failed') {
