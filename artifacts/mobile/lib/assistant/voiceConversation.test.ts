@@ -11,6 +11,7 @@ import {
   VOICE_STANDBY_NOTIFICATION_TEXT,
   isSpeechConfidenceAcceptable,
   isVoiceTranscriptEligibleForAutoSubmit,
+  resolveVoiceSubmission,
 } from './voiceConversation';
 
 test('Hey Badboy follow-up waits 25 seconds before returning to wake-word standby', () => {
@@ -98,10 +99,11 @@ test('automatic voice submission rejects low-quality transcript artifacts but pr
   assert.equal(isVoiceTranscriptEligibleForAutoSubmit('   ', 0.99), false);
 });
 
-test('voice submission resolves sent, not-sent and rejected promises without leaking rejections', async () => {
-  const { resolveVoiceSubmission } = await import('./voiceConversation');
-  assert.deepEqual(await resolveVoiceSubmission(Promise.resolve(true)), { status: 'sent' });
-  assert.deepEqual(await resolveVoiceSubmission(Promise.resolve(false)), { status: 'not-sent' });
+test('voice submission resolves sent, not-sent, rejected and synchronously thrown sends', async () => {
+  assert.deepEqual(await resolveVoiceSubmission(() => Promise.resolve(true)), { status: 'sent' });
+  assert.deepEqual(await resolveVoiceSubmission(() => Promise.resolve(false)), { status: 'not-sent' });
   const failure = new Error('send failed');
-  assert.deepEqual(await resolveVoiceSubmission(Promise.reject(failure)), { status: 'failed', error: failure });
+  assert.deepEqual(await resolveVoiceSubmission(() => Promise.reject(failure)), { status: 'failed', error: failure });
+  const synchronousFailure = new Error('send threw before returning a promise');
+  assert.deepEqual(await resolveVoiceSubmission(() => { throw synchronousFailure; }), { status: 'failed', error: synchronousFailure });
 });
