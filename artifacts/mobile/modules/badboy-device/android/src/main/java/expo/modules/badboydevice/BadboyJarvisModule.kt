@@ -36,6 +36,15 @@ class BadboyJarvisModule : Module() {
       if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
       true
     }
+    AsyncFunction("showFloatingAssistant") {
+      val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
+      if (!Settings.canDrawOverlays(context)) throw SecurityException("Allow display over other apps before enabling the floating assistant.")
+      if (!FloatingAssistantService.showActiveWidget()) {
+        val intent = Intent(context, FloatingAssistantService::class.java).setAction(FloatingAssistantService.ACTION_SHOW_WIDGET)
+        if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+      }
+      true
+    }
     AsyncFunction("stopFloatingAssistant") {
       val context = appContext.reactContext ?: throw IllegalStateException("Android context unavailable")
       context.stopService(Intent(context, FloatingAssistantService::class.java))
