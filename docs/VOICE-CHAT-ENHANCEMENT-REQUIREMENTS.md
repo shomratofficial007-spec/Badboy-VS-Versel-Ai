@@ -147,7 +147,15 @@ Each of the 12 requirements must have its own traceable tests and evidence. Repo
 | CI | All required checks on the exact latest PR head SHA |
 | Physical device | Actual microphone, wake-word, noise, keyboard, widget, and responsive behavior checks |
 
-Use **PASS**, **FAIL**, **PENDING**, **SKIPPED**, or **BLOCKED** per check with these exact meanings:\n\n- **PASS:** implementation exists and the required acceptance evidence has passed.\n- **FAIL:** an executed test or acceptance check disproved the required behavior.\n- **PENDING:** implementation or verification has not yet been validated, CI has not run, or physical-device testing remains outstanding.\n- **BLOCKED:** a concrete required implementation or dependency is absent, preventing acceptance; never use this status solely because a physical Android device is unavailable or device testing has not run.\n- **SKIPPED:** a check was deliberately not run, with its reason recorded.\n\nKeep implementation status separate from device-validation status. A build or unit-test pass does not prove real-world acoustic behavior. Physical-device testing must be reported separately and remains **PENDING** until performed.
+Use **PASS**, **FAIL**, **PENDING**, **SKIPPED**, or **BLOCKED** per check with these exact meanings:
+
+- **PASS:** implementation exists and the required acceptance evidence has passed.
+- **FAIL:** an executed test or acceptance check disproved the required behavior.
+- **PENDING:** implementation or verification has not yet been validated, CI has not run, or physical-device testing remains outstanding.
+- **BLOCKED:** a concrete required implementation or dependency is absent, preventing acceptance; never use this status solely because a physical Android device is unavailable or device testing has not run.
+- **SKIPPED:** a check was deliberately not run, with its reason recorded.
+
+Keep implementation status separate from device-validation status. A build or unit-test pass does not prove real-world acoustic behavior. Physical-device testing must be reported separately and remains **PENDING** until performed.
 
 ## Source-Level Implementation Status Snapshot
 
