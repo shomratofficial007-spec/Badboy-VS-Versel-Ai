@@ -32,10 +32,10 @@ export function shouldAutoSubmitVoiceTranscript(
   return sessionMode === 'wake';
 }
 
-/** Continue a conversation only for wake-word mode or manual mode with auto-submit enabled. */
+/** Only a Hey Badboy wake-word session may automatically start another capture. */
 export function shouldContinueVoiceSession(
   sessionMode: VoiceConversationMode,
-  autoSubmitEnabled: boolean,
+  _autoSubmitEnabled: boolean,
 ): boolean {
-  return sessionMode === 'wake' || (sessionMode === 'manual' && autoSubmitEnabled);
+  return sessionMode === 'wake';
 }
