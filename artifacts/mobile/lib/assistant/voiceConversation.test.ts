@@ -97,3 +97,11 @@ test('automatic voice submission rejects low-quality transcript artifacts but pr
   assert.equal(isVoiceTranscriptEligibleForAutoSubmit('আমি বলছি', 0.54), false);
   assert.equal(isVoiceTranscriptEligibleForAutoSubmit('   ', 0.99), false);
 });
+
+test('voice submission resolves sent, not-sent and rejected promises without leaking rejections', async () => {
+  const { resolveVoiceSubmission } = await import('./voiceConversation');
+  assert.deepEqual(await resolveVoiceSubmission(Promise.resolve(true)), { status: 'sent' });
+  assert.deepEqual(await resolveVoiceSubmission(Promise.resolve(false)), { status: 'not-sent' });
+  const failure = new Error('send failed');
+  assert.deepEqual(await resolveVoiceSubmission(Promise.reject(failure)), { status: 'failed', error: failure });
+});
