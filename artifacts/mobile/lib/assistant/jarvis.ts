@@ -6,6 +6,8 @@ type NativeJarvisModule = {
   openOverlayPermissionSettings(): Promise<boolean>;
   startFloatingAssistant(): Promise<boolean>;
   stopFloatingAssistant(): Promise<boolean>;
+  hideFloatingAssistant(): Promise<boolean>;
+  setFloatingAssistantStatus(status: string): Promise<boolean>;
   isAccessibilityEnabled(): boolean;
   openAccessibilitySettings(): Promise<boolean>;
   readVisibleScreenText(): Promise<string>;
@@ -40,6 +42,15 @@ export async function startFloatingAssistant(): Promise<void> {
 
 export async function stopFloatingAssistant(): Promise<void> {
   if (Platform.OS === 'android') await nativeModule().stopFloatingAssistant();
+}
+
+/** Hide only the overlay view; the foreground service and active voice session keep running. */
+export async function hideFloatingAssistant(): Promise<void> {
+  if (Platform.OS === 'android') await nativeModule().hideFloatingAssistant();
+}
+
+export async function setFloatingAssistantStatus(status: string): Promise<void> {
+  if (Platform.OS === 'android') await nativeModule().setFloatingAssistantStatus(status.slice(0, 48));
 }
 
 export function isScreenAwarenessEnabled(): boolean {
