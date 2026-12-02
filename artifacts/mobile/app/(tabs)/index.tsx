@@ -440,6 +440,7 @@ export default function ChatScreen() {
         setError(null);
         stopDictationRef.current = dictateOnce({
           lang: selectedLang,
+          continuous: mode === 'live',
           onConfidence: (confidence) => { voiceConfidenceRef.current = confidence; },
           onTranscript: (transcript, isFinal) => {
             const cleanTranscript = transcript.trim().slice(0, 4000);
@@ -468,6 +469,7 @@ export default function ChatScreen() {
           onDone: () => {
             setListening(false);
             stopDictationRef.current = null;
+            setLiveTranscript('');
             if (voiceTranscriptSubmittedRef.current || !voiceSessionActiveRef.current) return;
             if (voiceSessionModeRef.current) setVoiceSession(null);
             voiceSessionActiveRef.current = true;
