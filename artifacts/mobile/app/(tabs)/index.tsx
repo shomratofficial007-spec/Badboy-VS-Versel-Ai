@@ -182,7 +182,7 @@ export default function ChatScreen() {
   const corePulse = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    if (listening || busy) {
+    if (busy || speakingMessageId) {
       const visualizerLoop = Animated.loop(
         Animated.parallel([
           Animated.sequence([
@@ -216,7 +216,22 @@ export default function ChatScreen() {
       barAnim4.setValue(14);
       corePulse.setValue(1);
     }
-  }, [listening, busy, barAnim1, barAnim2, barAnim3, barAnim4, corePulse]);
+  }, [listening, busy, speakingMessageId, barAnim1, barAnim2, barAnim3, barAnim4, corePulse]);
+
+  useEffect(() => {
+    if (!listening) return;
+    const meter = audioRecorderState.metering;
+    const level = typeof meter === 'number' && Number.isFinite(meter)
+      ? Math.max(0, Math.min(1, (meter + 45) / 25))
+      : 0;
+    Animated.parallel([
+      Animated.timing(barAnim1, { toValue: 6 + level * 30, duration: 120, useNativeDriver: false }),
+      Animated.timing(barAnim2, { toValue: 8 + level * 24, duration: 120, useNativeDriver: false }),
+      Animated.timing(barAnim3, { toValue: 6 + level * 34, duration: 120, useNativeDriver: false }),
+      Animated.timing(barAnim4, { toValue: 8 + level * 27, duration: 120, useNativeDriver: false }),
+      Animated.timing(corePulse, { toValue: 1 + level * 0.2, duration: 120, useNativeDriver: true }),
+    ]).start();
+  }, [listening, audioRecorderState.metering, barAnim1, barAnim2, barAnim3, barAnim4, corePulse]);
 
   const speakVoiceReply = useCallback(async (text: string) => {
     if (!settings.voiceOutputEnabled || !voiceSessionActiveRef.current || !text.trim()) return;
