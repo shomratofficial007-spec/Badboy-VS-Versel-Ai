@@ -624,6 +624,12 @@ export default function ChatScreen() {
       setError('AI আগের উত্তর শেষ করছে। একটু পরে আবার চেষ্টা করুন।');
       return false;
     }
+    // Reject unavailable network sends before clearing the composer or adding a
+    // user-message bubble; callers can then safely keep the transcript editable.
+    if (!settings.onlineAI && !awaitingSongName && !isGeneralMusicRequest(text)) {
+      setError('অফলাইন মোড চালু আছে। বার্তা AI-তে পাঠানো হচ্ছে না।');
+      return false;
+    }
     Keyboard.dismiss();
     setDraft('');
     setError(null);
@@ -691,15 +697,6 @@ export default function ChatScreen() {
         await resumeWakeWord();
       }
       return true;
-    }
-
-    if (!settings.onlineAI) {
-      working = working.filter((message) => message.id !== answer.id);
-      setMessages(working);
-      setError('অফলাইন মোড চালু আছে। বার্তা AI-তে পাঠানো হচ্ছে না।');
-      setBusy(false);
-      await resumeWakeWord();
-      return false;
     }
 
     const attachmentsToSend = pendingAttachments ?? [];
