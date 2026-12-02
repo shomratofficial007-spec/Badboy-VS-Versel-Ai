@@ -18,6 +18,9 @@ import {
   checkMicrophonePermission,
   getAvailableSpeechVoices,
   shouldStopVoiceRecordingForSilence,
+  shouldConfirmVoiceActivity,
+  VOICE_ACTIVITY_CONFIRMATION_FRAMES,
+  VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS,
   shouldFinalizeStoppedVoiceRecording,
   updateVoiceRecordingLifecycle,
   VOICE_SILENCE_DURATION_MS,
@@ -119,6 +122,17 @@ test('speech playback watchdog scales with reply length and stays bounded', () =
   assert.equal(getSpeechPlaybackTimeoutMs(Number.NaN), 45_000);
 });
 
+
+test('voice activity confirmation rejects single transient spikes and requires sustained recent frames', () => {
+  assert.equal(VOICE_ACTIVITY_CONFIRMATION_FRAMES, 3);
+  assert.equal(VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS, 1200);
+  assert.equal(shouldConfirmVoiceActivity(1, 250), false);
+  assert.equal(shouldConfirmVoiceActivity(2, 500), false);
+  assert.equal(shouldConfirmVoiceActivity(3, 750), true);
+  assert.equal(shouldConfirmVoiceActivity(4, 1200), true);
+  assert.equal(shouldConfirmVoiceActivity(3, 1201), false);
+  assert.equal(shouldConfirmVoiceActivity(3, Number.NaN), false);
+});
 
 test('voice recording auto-stop requires speech followed by sustained silence', () => {
   const lastSpeechAt = 10000;
