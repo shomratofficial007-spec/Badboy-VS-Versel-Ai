@@ -830,14 +830,9 @@ export default function ChatScreen() {
     const base = draft;
     stopDictationRef.current = dictateOnce({
       lang: selectedLang,
-      onTranscript: (text, isFinal) => {
+      onTranscript: (text) => {
         const combined = base ? `${base} ${text}`.trim() : text.trim();
         setDraft(combined.slice(0, 4000));
-        if (isFinal && text.trim() && settings.autoSubmitVoice) {
-          const finalText = text.trim().slice(0, 4000);
-          setDraft(finalText);
-          setTimeout(() => { void sendMessage(finalText); }, 0);
-        }
       },
       onWakeWordDetected: () => setWakeDetected(true),
       onError: (errType) => setError(getVoiceErrorMessage(errType)),
