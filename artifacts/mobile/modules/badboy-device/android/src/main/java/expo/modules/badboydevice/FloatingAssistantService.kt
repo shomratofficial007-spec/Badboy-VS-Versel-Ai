@@ -404,6 +404,15 @@ class FloatingAssistantService : Service() {
       service.mainHandler.post { service.updateStatus(status) }
     }
 
+    fun showActiveWidget(): Boolean {
+      val service = activeInstance ?: return false
+      service.mainHandler.post {
+        service.getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(WIDGET_HIDDEN, false).apply()
+        if (service.bubble == null) service.showBubble()
+      }
+      return true
+    }
+
     const val ACTION_HIDE_WIDGET = "com.badboyai.action.HIDE_FLOATING_WIDGET"
     const val ACTION_SHOW_WIDGET = "com.badboyai.action.SHOW_FLOATING_WIDGET"
     const val ACTION_UPDATE_STATUS = "com.badboyai.action.UPDATE_FLOATING_STATUS"
