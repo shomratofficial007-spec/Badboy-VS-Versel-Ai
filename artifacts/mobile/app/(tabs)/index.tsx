@@ -309,6 +309,7 @@ export default function ChatScreen() {
       }
 
       let lastError = 'Hey Badboy পুনরায় চালু করা যায়নি।';
+      setWakeWordReady(false);
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
           let status = await startOfflineWakeWord();
