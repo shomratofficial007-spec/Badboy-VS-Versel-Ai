@@ -854,6 +854,48 @@ export default function ChatScreen() {
     startVoiceCapture,
   ]);
 
+  const toggleLiveVoiceConversation = useCallback(async () => {
+    if (Platform.OS === 'web') {
+      setError('Live Voice Conversation বর্তমানে Android অ্যাপে উপলভ্য।');
+      return;
+    }
+
+    if (voiceSessionModeRef.current === 'wake') {
+      // Stop the active conversation without submitting a partial turn. The
+      // transcript remains editable, then the background wake listener resumes.
+      setVoiceSession(null);
+      voiceSessionActiveRef.current = false;
+      stopSpeaking();
+      if (audioRecordingStartedRef.current) {
+        try {
+          await audioRecorder.stop();
+          await finishRecordedVoice();
+        } catch (cause) {
+          audioRecordingStartedRef.current = false;
+          setListening(false);
+          setError(cause instanceof Error ? cause.message : 'লাইভ ভয়েস বন্ধ করা যায়নি।');
+          voiceSessionActiveRef.current = true;
+          await resumeWakeWord();
+        }
+      } else {
+        setListening(false);
+        await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
+        voiceSessionActiveRef.current = true;
+        await resumeWakeWord();
+      }
+      return;
+    }
+
+    if (!settings.voiceOutputEnabled) {
+      setError('Live Voice Conversation চালাতে Settings থেকে Voice Output চালু করুন।');
+      return;
+    }
+
+    setVoiceSession('wake');
+    setWakeDetected(false);
+    await toggleVoice();
+  }, [audioRecorder, finishRecordedVoice, resumeWakeWord, settings.voiceOutputEnabled, setVoiceSession, toggleVoice]);
+
   // Android foreground microphone service is started only after voice consent and permission.
   const wakeHandoffRef = useRef(false);
   const toggleVoiceRef = useRef(toggleVoice);
