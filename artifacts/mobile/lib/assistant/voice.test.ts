@@ -19,6 +19,7 @@ import {
   getAvailableSpeechVoices,
   shouldStopVoiceRecordingForSilence,
   shouldConfirmVoiceActivity,
+  isVoiceActivityFrame,
   VOICE_ACTIVITY_CONFIRMATION_FRAMES,
   VOICE_ACTIVITY_CONFIRMATION_WINDOW_MS,
   shouldFinalizeStoppedVoiceRecording,
@@ -140,6 +141,16 @@ test('speech playback watchdog scales with reply length and stays bounded', () =
   assert.equal(getSpeechPlaybackTimeoutMs(Number.NaN), 45_000);
 });
 
+
+test('voice activity meter rejects silence, missing values and invalid samples', () => {
+  assert.equal(isVoiceActivityFrame(-44.9), true);
+  assert.equal(isVoiceActivityFrame(-45), false);
+  assert.equal(isVoiceActivityFrame(-60), false);
+  assert.equal(isVoiceActivityFrame(null), false);
+  assert.equal(isVoiceActivityFrame(undefined), false);
+  assert.equal(isVoiceActivityFrame(Number.NaN), false);
+  assert.equal(isVoiceActivityFrame(Number.POSITIVE_INFINITY), false);
+});
 
 test('voice activity confirmation rejects single transient spikes and requires sustained recent frames', () => {
   assert.equal(VOICE_ACTIVITY_CONFIRMATION_FRAMES, 3);
