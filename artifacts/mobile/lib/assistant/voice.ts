@@ -405,6 +405,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
     cleanup?: () => void,
     finish?: () => void,
     errorType: string = 'no-speech',
+    timeoutMs: number = callbacks.continuous ? 120000 : 15000,
   ) => {
     clearWatchdog();
     watchdog = setTimeout(() => {
@@ -412,7 +413,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
       cleanup?.();
       callbacks.onError?.(errorType);
       finish?.();
-    }, 15000);
+    }, timeoutMs);
   };
   const nativeModule = getSpeechRecognitionModule();
   // Never route browser sessions through the Expo native module, even if it
@@ -565,16 +566,20 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
             platform: os,
             language: callbacks.lang ?? 'bn-BD',
           });
-          cleanup();
-          // If a transcript was already captured and user finished speaking, suppress
-          // benign 'no-speech' or 'no_match' error from the recognizer shutdown.
+          // Recover from provider silence/network interruptions in Live Voice mode.
+          // Keep listeners attached and restart only after this recognizer reports its error.
           const errorType = event?.error ?? 'speech_error';
+          if (callbacks.continuous && !cancelRequested && ['no-speech', 'no_match', 'network', 'speech_timeout'].includes(errorType)) {
+            scheduleNativeRestart();
+            return;
+          }
+          cleanup();
           if (hasReceivedTranscript && (errorType === 'no-speech' || errorType === 'no_match')) {
             finish();
             return;
           }
           finish();
-          callbacks.onError?.(event?.error ?? 'speech_error');
+          callbacks.onError?.(errorType);
         });
         subscriptions.push(errSub);
 
