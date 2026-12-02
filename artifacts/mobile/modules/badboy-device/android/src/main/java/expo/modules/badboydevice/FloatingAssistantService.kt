@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
@@ -19,12 +21,16 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.LinearLayout
 import android.widget.Toast
 import kotlin.math.abs
 
 class FloatingAssistantService : Service() {
   private var windowManager: WindowManager? = null
   private var bubble: View? = null
+  private var statusLabel: TextView? = null
+  private var logoView: TextView? = null
+  private var logoAnimator: ObjectAnimator? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -40,7 +46,11 @@ class FloatingAssistantService : Service() {
         START_NOT_STICKY
       } else {
         startForegroundCompat()
-        if (bubble == null) showBubble()
+        when (intent?.action) {
+          ACTION_HIDE_WIDGET -> hideBubble()
+          ACTION_UPDATE_STATUS -> updateStatus(intent.getStringExtra(EXTRA_STATUS) ?: "Badboy প্রস্তুত")
+          else -> if (bubble == null) showBubble()
+        }
         START_STICKY
       }
     } catch (_: Exception) {
@@ -56,19 +66,75 @@ class FloatingAssistantService : Service() {
       stopSelf()
       return
     }
-    val bubbleView = TextView(this).apply {
+
+    val bubbleView = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(dp(8), dp(6), dp(6), dp(6))
+      background = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(24).toFloat()
+        setColor(Color.rgb(5, 16, 31))
+        setStroke(dp(1), Color.rgb(0, 180, 235))
+      }
+      elevation = dp(10).toFloat()
+      contentDescription = "Badboy AI floating voice assistant. Drag to move, tap to open chat, close to hide the widget."
+    }
+
+    val mainContent = LinearLayout(this).apply {
+      orientation = LinearLayout.HORIZONTAL
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(dp(2), 0, dp(6), 0)
+      contentDescription = "Open Badboy AI chat. Long-press to read visible screen text."
+    }
+
+    val logo = TextView(this).apply {
       text = "B"
-      textSize = 18f
+      textSize = 17f
       setTextColor(Color.WHITE)
       gravity = Gravity.CENTER
-      contentDescription = "Badboy AI floating assistant. Tap to open chat. Long-press to read visible text."
       background = GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         colors = intArrayOf(Color.rgb(0, 217, 255), Color.rgb(32, 93, 220))
-        setStroke(dp(2), Color.WHITE)
+        setStroke(dp(1), Color.WHITE)
       }
-      elevation = dp(8).toFloat()
+      elevation = dp(4).toFloat()
     }
+    logoView = logo
+
+    val textColumn = LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(dp(9), 0, dp(4), 0)
+    }
+    val title = TextView(this).apply {
+      text = "Badboy AI"
+      textSize = 12f
+      setTextColor(Color.WHITE)
+      setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+    val status = TextView(this).apply {
+      text = "Badboy প্রস্তুত"
+      textSize = 10f
+      setTextColor(Color.rgb(160, 190, 215))
+      maxLines = 1
+    }
+    statusLabel = status
+    textColumn.addView(title, LinearLayout.LayoutParams(dp(92), dp(18)))
+    textColumn.addView(status, LinearLayout.LayoutParams(dp(92), dp(16)))
+    mainContent.addView(logo, LinearLayout.LayoutParams(dp(42), dp(42)))
+    mainContent.addView(textColumn, LinearLayout.LayoutParams(dp(100), dp(42)))
+    bubbleView.addView(mainContent, LinearLayout.LayoutParams(0, dp(50), 1f))
+
+    val closeButton = TextView(this).apply {
+      text = "×"
+      textSize = 22f
+      setTextColor(Color.rgb(190, 210, 230))
+      gravity = Gravity.CENTER
+      contentDescription = "Hide floating widget without stopping the voice session."
+      setOnClickListener { hideBubble() }
+    }
+    bubbleView.addView(closeButton, LinearLayout.LayoutParams(dp(28), dp(46)))
 
     val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -78,8 +144,8 @@ class FloatingAssistantService : Service() {
     }
 
     val params = WindowManager.LayoutParams(
-      dp(58),
-      dp(58),
+      dp(194),
+      dp(62),
       overlayType,
       WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
       PixelFormat.TRANSLUCENT,
@@ -96,7 +162,7 @@ class FloatingAssistantService : Service() {
     var downAt = 0L
     var moved = false
 
-    bubbleView.setOnTouchListener { view, event ->
+    mainContent.setOnTouchListener { view, event ->
       when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
           downX = event.rawX
@@ -111,15 +177,12 @@ class FloatingAssistantService : Service() {
           val dx = event.rawX - downX
           val dy = event.rawY - downY
           if (abs(dx) > dp(8) || abs(dy) > dp(8)) moved = true
-
-          // END gravity measures x from the right edge, so horizontal drag
-          // must be inverted to follow the user's finger.
-          val maxX = (resources.displayMetrics.widthPixels - dp(58)).coerceAtLeast(0)
-          val maxY = (resources.displayMetrics.heightPixels - dp(58)).coerceAtLeast(0)
+          val maxX = (resources.displayMetrics.widthPixels - dp(194)).coerceAtLeast(0)
+          val maxY = (resources.displayMetrics.heightPixels - dp(62)).coerceAtLeast(0)
           params.x = (startX - dx.toInt()).coerceIn(0, maxX)
           params.y = (startY + dy.toInt()).coerceIn(0, maxY)
           try {
-            manager.updateViewLayout(view, params)
+            manager.updateViewLayout(bubbleView, params)
           } catch (_: Exception) {
             moved = true
           }
@@ -158,9 +221,56 @@ class FloatingAssistantService : Service() {
     try {
       manager.addView(bubbleView, params)
       bubble = bubbleView
+      updateStatus(currentStatus)
     } catch (_: Exception) {
       bubble = null
+      statusLabel = null
+      logoView = null
       stopSelf()
+    }
+  }
+
+  private var currentStatus: String = "Badboy প্রস্তুত"
+
+  private fun updateStatus(status: String) {
+    currentStatus = status.take(48).ifBlank { "Badboy প্রস্তুত" }
+    statusLabel?.text = currentStatus
+    val active = currentStatus.contains("শুনছি") ||
+      currentStatus.contains("বলছে") ||
+      currentStatus.contains("ভাবছে") ||
+      currentStatus.contains("লাইভ")
+    val logo = logoView
+    if (logo == null) return
+    if (active && logoAnimator?.isRunning != true) {
+      logoAnimator?.cancel()
+      logoAnimator = ObjectAnimator.ofPropertyValuesHolder(
+        logo,
+        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.12f, 1f),
+        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.12f, 1f),
+      ).apply {
+        duration = 760
+        repeatCount = ValueAnimator.INFINITE
+        start()
+      }
+    } else if (!active) {
+      logoAnimator?.cancel()
+      logoAnimator = null
+      logo.scaleX = 1f
+      logo.scaleY = 1f
+    }
+  }
+
+  private fun hideBubble() {
+    logoAnimator?.cancel()
+    logoAnimator = null
+    try {
+      bubble?.let { windowManager?.removeView(it) }
+    } catch (_: Exception) {
+      // The overlay may already have been detached by the system.
+    } finally {
+      bubble = null
+      statusLabel = null
+      logoView = null
     }
   }
 
@@ -232,13 +342,7 @@ class FloatingAssistantService : Service() {
   }
 
   override fun onDestroy() {
-    try {
-      bubble?.let { windowManager?.removeView(it) }
-    } catch (_: Exception) {
-      // The overlay may already have been detached by the system.
-    } finally {
-      bubble = null
-    }
+    hideBubble()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
       stopForeground(STOP_FOREGROUND_REMOVE)
     } else {
@@ -251,6 +355,9 @@ class FloatingAssistantService : Service() {
   private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
   companion object {
+    const val ACTION_HIDE_WIDGET = "com.badboyai.action.HIDE_FLOATING_WIDGET"
+    const val ACTION_UPDATE_STATUS = "com.badboyai.action.UPDATE_FLOATING_STATUS"
+    const val EXTRA_STATUS = "com.badboyai.extra.FLOATING_STATUS"
     private const val NOTIFICATION_ID = 7101
     private const val NOTIFICATION_REQUEST_CODE = 7102
     private const val LONG_PRESS_MS = 650L
