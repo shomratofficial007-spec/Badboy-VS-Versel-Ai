@@ -68,6 +68,14 @@ jobs:
         if: matrix.language == 'java-kotlin'
         run: pnpm --filter @workspace/mobile exec expo prebuild --platform android --no-install
 
+      - name: Install Android NDK for CodeQL Gradle build
+        if: matrix.language == 'java-kotlin'
+        uses: android-actions/setup-android@v3
+
+      - name: Ensure the configured Android NDK is complete
+        if: matrix.language == 'java-kotlin'
+        run: sdkmanager --install "ndk;27.1.12297006"
+
       - name: Use preinstalled Java instead of resolving an extra Foojay toolchain
         if: matrix.language == 'java-kotlin'
         shell: bash
