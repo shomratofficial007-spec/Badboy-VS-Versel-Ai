@@ -1833,6 +1833,7 @@ export default function ChatScreen() {
             : <Feather name="mic" size={18} color={colors.foreground} />}
         </Pressable>
         {getComposerPrimaryAction(draft, pendingAttachments?.length ?? 0) === 'send' ? (
+          <>
           <Pressable
             onPress={() => void sendMessage(draft)}
             disabled={busy || attachmentBusy}
@@ -1852,6 +1853,7 @@ export default function ChatScreen() {
               <Feather name="phone-off" size={18} color={colors.primaryForeground} />
             </Pressable>
           ) : null}
+          </>
         ) : (
           <Pressable
             onPress={() => void toggleLiveVoiceConversation()}
