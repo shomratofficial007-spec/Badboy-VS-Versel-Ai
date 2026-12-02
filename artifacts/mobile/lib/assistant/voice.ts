@@ -7,6 +7,10 @@
 
 import { sanitizeSpeechText } from './speechText';
 
+export function shouldRestartContinuousRecognition(continuous: boolean, finished: boolean, cancelRequested: boolean): boolean {
+  return continuous && !finished && !cancelRequested;
+}
+
 export function supportsNativeContinuousRecognition(
   platformOS = getPlatformOS(),
   platformVersion?: unknown,
@@ -449,7 +453,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
     };
 
     const scheduleNativeRestart = () => {
-      if (!callbacks.continuous || finished || cancelRequested || restartTimer) return;
+      if (!shouldRestartContinuousRecognition(Boolean(callbacks.continuous), finished, cancelRequested) || restartTimer) return;
       restartTimer = setTimeout(() => {
         restartTimer = null;
         if (finished || cancelRequested) return;
@@ -586,7 +590,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         subscriptions.push(errSub);
 
         const endSub = nativeModule.addListener('end', () => {
-          if (callbacks.continuous && !finished && !cancelRequested) {
+          if (shouldRestartContinuousRecognition(Boolean(callbacks.continuous), finished, cancelRequested)) {
             // Android recognizers may terminate a segment after silence/provider limits.
             // Restart only after the previous native session has emitted end.
             scheduleNativeRestart();
