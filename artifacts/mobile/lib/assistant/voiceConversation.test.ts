@@ -8,6 +8,7 @@ import {
   shouldExpireWakeWordFollowup,
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
+  VOICE_STANDBY_NOTIFICATION_TEXT,
 } from './voiceConversation';
 
 test('Hey Badboy follow-up waits 25 seconds before returning to wake-word standby', () => {
@@ -59,6 +60,11 @@ test('automatic TTS requires an active voice session and enabled Voice Output', 
   assert.equal(shouldSpeakAssistantReply(false, true), false);
   assert.equal(shouldSpeakAssistantReply(true, false), false);
   assert.equal(shouldSpeakAssistantReply(true, true), true);
+});
+
+
+test('offline standby notification preserves the requested wake-word reactivation instruction', () => {
+  assert.equal(VOICE_STANDBY_NOTIFICATION_TEXT, "Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’");
 });
 
 test('a spoken turn has a bounded recording safety cap', () => {
