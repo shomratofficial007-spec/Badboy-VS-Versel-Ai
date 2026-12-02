@@ -52,6 +52,28 @@ export function shouldContinueVoiceSession(
 }
 
 
+/**
+ * Conservative final-transcript gate for automatic voice submission.
+ * It rejects missing/one-character/punctuation-only results and obvious repeated-character
+ * artifacts, while accepting Bengali, English, and mixed-script phrases. It is not
+ * a semantic speech classifier; acoustic validation remains a device-level requirement.
+ */
+export function isVoiceTranscriptEligibleForAutoSubmit(
+  transcript: string,
+  confidence: number | null | undefined,
+  minimumConfidence = 0.55,
+): boolean {
+  if (!isSpeechConfidenceAcceptable(confidence, minimumConfidence)) return false;
+  const normalized = transcript.normalize('NFKC').trim();
+  if (!normalized || normalized.length > 4000) return false;
+  const spokenCharacters = normalized.match(/[\\p{L}\\p{N}]/gu) ?? [];
+  if (spokenCharacters.length < 2) return false;
+  // Filter common recognizer artifacts such as "aaaaaa" without rejecting repeated
+  // words or valid short Bengali/English responses.
+  if (/^(.)\\1{3,}$/u.test(spokenCharacters.join('').toLowerCase())) return false;
+  return true;
+}
+
 /** Auto-submit only when the recognizer supplies an explicit, finite confidence score. */
 export function isSpeechConfidenceAcceptable(
   confidence: number | null | undefined,
