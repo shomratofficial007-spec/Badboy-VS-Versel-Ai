@@ -163,7 +163,7 @@ This table records what is currently present in the PR branch. It is not a claim
 | 6 | A three-frame transient filter exists; the offline wake-word service has Android NoiseSuppressor/AEC. The active Expo recording path now requests Android VOICE_COMMUNICATION audio processing (platform AEC/AGC when available), but it does not yet have verified NoiseSuppressor/model-based VAD behavior or provider confidence metadata. | BLOCKED |
 | 7 | KeyboardProvider, KeyboardAvoidingView, multiline composer, explicit Android Back-to-dismiss handling with a targeted unit test, and safe-area spacing are present. Device/keyboard matrix is not run. | PENDING |
 | 8 | Animated logo/visualizer and floating status animation are present. Live partial transcription beside the widget is not yet implemented. | BLOCKED |
-| 9 | Compact draggable widget, separate hide/stop controls, offline notification status, and wake-triggered widget restore are implemented in source. Android lifecycle behavior is not device-verified. | PENDING |
+| 9 | Compact draggable widget, separate hide/stop controls, wake-triggered widget restore, and the exact offline standby notification text (centralized with a targeted assertion) are present in source. Android lifecycle behavior is not device-verified. | PENDING |
 | 10 | Inverted-list near-latest scroll policy and return-to-latest control have targeted unit tests. | PENDING |
 | 11 | Runtime permission rationale/request and App Info route for permanent denial are present. Android-version behavior is not device-verified. | PENDING |
 | 12 | Flexible layouts and default orientation support are present. Small/large screen, landscape, density, and font-scale matrix is not run. | PENDING |
