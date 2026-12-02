@@ -825,6 +825,17 @@ test('transcribeAudio maps language, sends audio and returns trimmed transcript'
   assert.deepEqual(sent, { audioBase64: 'YXVkaW8=', format: 'm4a', language: 'bn' });
 });
 
+test('transcribeAudio leaves the language empty for provider-side spoken-language detection', async () => {
+  const { transcribeAudio } = await apiPromise;
+  let sent: any;
+  fetchHandler = async (_url, init) => {
+    sent = JSON.parse(String(init?.body));
+    return jsonResponse({ text: 'spoken language transcript' });
+  };
+  assert.equal(await transcribeAudio('YXVkaW8=', 'm4a'), 'spoken language transcript');
+  assert.deepEqual(sent, { audioBase64: 'YXVkaW8=', format: 'm4a', language: '' });
+});
+
 test('transcribeAudio rejects HTTP failures and empty transcripts', async () => {
   const { transcribeAudio } = await apiPromise;
   fetchHandler = async () => jsonResponse({ error: 'transcription unavailable' }, 503);
@@ -841,12 +852,16 @@ test('transcribeRecordedAudio validates the recording and reads base64 audio', a
   await assert.rejects(transcribeRecordedAudio('file:///recording.m4a', 'bn-BD'), /অডিও ফাঁকা/);
   fileContent = 'YXVkaW8=';
   let sentFormat = '';
+  let sentLanguage = 'not-set';
   fetchHandler = async (_url, init) => {
-    sentFormat = JSON.parse(String(init.body)).format;
+    const body = JSON.parse(String(init.body));
+    sentFormat = body.format;
+    sentLanguage = body.language;
     return jsonResponse({ text: 'hello from recording' });
   };
-  assert.equal(await transcribeRecordedAudio('file:///recording.m4a', 'en-US'), 'hello from recording');
+  assert.equal(await transcribeRecordedAudio('file:///recording.m4a'), 'hello from recording');
   assert.equal(sentFormat, 'm4a');
+  assert.equal(sentLanguage, '');
   assert.equal(resolveAudioFormatFromUri('file:///clip.mp4?cache=1'), 'm4a');
   assert.equal(resolveAudioFormatFromUri('file:///clip.aac'), 'aac');
   assert.equal(resolveAudioFormatFromUri('file:///clip.unknown'), 'm4a');
