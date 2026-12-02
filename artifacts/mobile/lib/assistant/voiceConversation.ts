@@ -17,3 +17,11 @@ export function shouldContinueVoiceConversation(
 ): boolean {
   return active && mode !== null;
 }
+
+/** Submit voice transcripts only when auto-submit is enabled or a continuous voice session owns the turn. */
+export function shouldAutoSubmitVoiceTranscript(
+  autoSubmitEnabled: boolean,
+  sessionMode: VoiceConversationMode,
+): boolean {
+  return autoSubmitEnabled || sessionMode !== null;
+}
