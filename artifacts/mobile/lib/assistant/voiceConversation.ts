@@ -32,6 +32,14 @@ export function shouldAutoSubmitVoiceTranscript(
   return sessionMode === 'live' || (sessionMode === 'wake' && autoSubmitEnabled);
 }
 
+/** Automatic assistant speech is allowed only inside an active voice conversation. */
+export function shouldSpeakAssistantReply(
+  voiceSessionActive: boolean,
+  voiceOutputEnabled: boolean,
+): boolean {
+  return voiceSessionActive && voiceOutputEnabled;
+}
+
 /** Only enabled wake-word auto-submit and explicit live sessions restart capture automatically. */
 export function shouldContinueVoiceSession(
   sessionMode: VoiceConversationMode,
