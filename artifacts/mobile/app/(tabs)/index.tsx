@@ -144,6 +144,7 @@ export default function ChatScreen() {
   const lastVoiceActivityAtRef = useRef(0);
   const voiceSessionActiveRef = useRef(false);
   const voiceSessionModeRef = useRef<'wake' | 'manual' | null>(null);
+  const suppressAutoSpeakForNextReplyRef = useRef(false);
   const wakeFollowupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wakeFollowupTokenRef = useRef(0);
   const wakeResumePromiseRef = useRef<Promise<void> | null>(null);
@@ -645,6 +646,8 @@ export default function ChatScreen() {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
         if (activeMode && !voiceTurnFinalizingRef.current && shouldContinueVoiceSession(activeMode, settings.autoSubmitVoice)) await startVoiceCapture(activeMode);
+      } else if (suppressAutoSpeakForNextReplyRef.current) {
+        suppressAutoSpeakForNextReplyRef.current = false;
       } else if (voiceMode && settings.voiceOutputEnabled && answer.content.trim()) {
         await new Promise<void>((resolve) => {
           setSpeakingMessageId(answer.id);
@@ -916,6 +919,7 @@ export default function ChatScreen() {
       // transcript remains editable, then the background wake listener resumes.
       setVoiceSession(null);
       voiceSessionActiveRef.current = false;
+      if (busy) suppressAutoSpeakForNextReplyRef.current = true;
       stopSpeaking();
       if (audioRecordingStartedRef.current) {
         await finishRecordedVoice();
@@ -936,7 +940,7 @@ export default function ChatScreen() {
     setVoiceSession('wake');
     setWakeDetected(false);
     await toggleVoice();
-  }, [finishRecordedVoice, resumeWakeWord, settings.voiceOutputEnabled, setVoiceSession, toggleVoice]);
+  }, [busy, finishRecordedVoice, resumeWakeWord, settings.voiceOutputEnabled, setVoiceSession, toggleVoice]);
 
   // Android foreground microphone service is started only after voice consent and permission.
   const wakeHandoffRef = useRef(false);
