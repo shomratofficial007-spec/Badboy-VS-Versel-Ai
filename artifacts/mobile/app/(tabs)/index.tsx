@@ -929,7 +929,7 @@ export default function ChatScreen() {
       return;
     }
 
-    if (voiceSessionModeRef.current === 'wake' || voiceSessionModeRef.current === 'live' || voiceSessionModeRef.current === 'live') {
+    if (voiceSessionModeRef.current === 'wake' || voiceSessionModeRef.current === 'live') {
       // Stop the active conversation without submitting a partial turn. The
       // transcript remains editable, then the background wake listener resumes.
       setVoiceSession(null);
@@ -1166,7 +1166,7 @@ export default function ChatScreen() {
 
   const getStatusColor = () => {
     if (listening || transcribing || speakingMessageId) return colors.primary;
-    if (busy || voiceSessionMode === 'wake') return '#f59e0b';
+    if (busy || voiceSessionMode === 'wake' || voiceSessionMode === 'live') return '#f59e0b';
     if (!settings.onlineAI) return colors.destructive;
     return colors.secondaryForeground;
   };
@@ -1733,9 +1733,9 @@ export default function ChatScreen() {
         <Pressable
           onPress={() => void toggleVoice()}
           accessibilityRole="button"
-          accessibilityLabel={voiceSessionMode === 'wake' ? 'লাইভ ভয়েস কথোপকথন চলছে' : transcribing ? 'কথা রূপান্তর হচ্ছে' : voiceSessionMode === 'manual' || listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
-          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || voiceSessionMode === 'wake'}
-          style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' ? colors.primary : colors.secondary, opacity: transcribing || voiceSessionMode === 'wake' ? 0.45 : 1 }]}
+          accessibilityLabel={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'লাইভ ভয়েস কথোপকথন চলছে' : transcribing ? 'কথা রূপান্তর হচ্ছে' : voiceSessionMode === 'manual' || listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
+          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || voiceSessionMode === 'wake' || voiceSessionMode === 'live'}
+          style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' ? colors.primary : colors.secondary, opacity: transcribing || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 0.45 : 1 }]}
         >
           {listening || transcribing || voiceSessionMode === 'manual'
             ? <Feather name="mic-off" size={18} color={colors.primaryForeground} />
@@ -1751,7 +1751,7 @@ export default function ChatScreen() {
           >
             {busy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="arrow-up" size={20} color={colors.primaryForeground} />}
           </Pressable>
-          {voiceSessionMode === 'wake' ? (
+          {voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? (
             <Pressable
               onPress={() => void toggleLiveVoiceConversation()}
               accessibilityRole="button"
@@ -1765,11 +1765,11 @@ export default function ChatScreen() {
           <Pressable
             onPress={() => void toggleLiveVoiceConversation()
             accessibilityRole="button"
-            accessibilityLabel={voiceSessionMode === 'wake' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
-            disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake') || (listening && voiceSessionMode === 'manual')}
-            style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake') || (listening && voiceSessionMode === 'manual') ? 0.45 : 1 }]}
+            accessibilityLabel={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
+            disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake' && voiceSessionMode !== 'live') || (listening && voiceSessionMode === 'manual')}
+            style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake') || (listening && voiceSessionMode === 'manual') ? 0.45 : 1 }]}
           >
-            <Feather name={voiceSessionMode === 'wake' ? 'phone-off' : 'headphones'} size={18} color={voiceSessionMode === 'wake' ? colors.primaryForeground : colors.foreground} />
+            <Feather name={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'phone-off' : 'headphones'} size={18} color={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primaryForeground : colors.foreground} />
           </Pressable>
         )}
       </View>
