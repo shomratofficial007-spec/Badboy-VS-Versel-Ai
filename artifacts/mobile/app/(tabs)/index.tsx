@@ -34,7 +34,7 @@ import {
 import { useAssistant } from '@/context/AssistantContext';
 import { useOwnerAuth } from '@/context/OwnerAuthContext';
 import { isOwnerLoginRequiredError } from '@/lib/assistant/ownerAuth';
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
+import { RecordingPresets, getRecordingPermissionsAsync, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { deleteAttachment, searchAgentMemory, streamAgenticReply, streamReply, transcribeRecordedAudio, uploadAgentAttachment, type AgenticAttachmentInput, type AgentRouteStatus, type AgentStageStatus } from '@/lib/assistant/api';
 import {
   dictateOnce,
@@ -308,6 +308,43 @@ export default function ChatScreen() {
     clearWakeFollowupTimer();
   }, [clearWakeFollowupTimer]);
 
+  const ensureVoiceMicrophonePermission = useCallback(async () => {
+    const currentPermission = await getRecordingPermissionsAsync();
+    if (currentPermission.granted) return true;
+
+    const proceed = await new Promise<boolean>((resolve) => {
+      Alert.alert(
+        'মাইক্রোফোন অনুমতি প্রয়োজন',
+        'ভয়েস টাইপিং, Live Voice Conversation এবং Hey Badboy wake-word চালাতে Badboy AI-কে মাইক্রোফোন ব্যবহার করতে হবে। রেকর্ড করা কথা ট্রান্সক্রিপশনের জন্য পাঠানো হবে; Hey Badboy-এর offline detection ফোনেই চলে।',
+        [
+          { text: 'এখন নয়', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'অনুমতি দিন', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+    if (!proceed) {
+      setError('মাইক্রোফোন অনুমতি ছাড়া Voice Input চালানো যাবে না।');
+      return false;
+    }
+
+    const permission = await requestRecordingPermissionsAsync();
+    if (permission.granted) return true;
+
+    setError('মাইক্রোফোন অনুমতি দেওয়া হয়নি। Android App Info থেকে Microphone permission চালু করুন।');
+    if (!permission.canAskAgain) {
+      Alert.alert(
+        'Microphone permission বন্ধ',
+        'Android আর permission dialog দেখাবে না। App Info খুলে Microphone permission Allow করুন।',
+        [
+          { text: 'পরে', style: 'cancel' },
+          { text: 'App Info খুলুন', onPress: () => { void Linking.openSettings().catch(() => setError('Android App Info খোলা যায়নি।')); } },
+        ],
+      );
+    }
+    return false;
+  }, []);
+
   const startVoiceCapture = useCallback(async (mode: 'wake' | 'manual') => {
     if (!shouldContinueVoiceConversation(mode, voiceSessionActiveRef.current) || voiceSessionModeRef.current !== mode) return;
     if (
@@ -325,8 +362,8 @@ export default function ChatScreen() {
         // conversation recorder opens so only one component owns the mic.
         await stopOfflineWakeWord().catch(() => undefined);
       }
-      const permission = await requestRecordingPermissionsAsync();
-      if (!permission.granted) throw new Error(getVoiceErrorMessage('permission_denied'));
+      const permissionGranted = await ensureVoiceMicrophonePermission();
+      if (!permissionGranted) throw new Error(getVoiceErrorMessage('permission_denied'));
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await audioRecorder.prepareToRecordAsync();
       transcriptionInFlightRef.current = false;
@@ -375,7 +412,7 @@ export default function ChatScreen() {
     } finally {
       voiceCaptureStartingRef.current = false;
     }
-  }, [audioRecorder, clearWakeFollowupTimer, resumeWakeWord, setVoiceSession]);
+  }, [audioRecorder, clearWakeFollowupTimer, ensureVoiceMicrophonePermission, resumeWakeWord, setVoiceSession]);
 
   const pickChatAttachment = useCallback(async () => {
     if (attachmentBusy || (pendingAttachments?.length ?? 0) >= 4) return;
@@ -912,8 +949,8 @@ export default function ChatScreen() {
         setError(status.message ?? 'Hey Badboy-এর wake listener বন্ধ হয়ে গেছে।');
       }
     });
-    void requestRecordingPermissionsAsync().then((permission) => {
-      if (!active || !permission.granted) return;
+    void ensureVoiceMicrophonePermission().then((permissionGranted) => {
+      if (!active || !permissionGranted) return;
       return startOfflineWakeWord().then((status) => {
         if (status.state === 'error') setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
       });
@@ -927,7 +964,7 @@ export default function ChatScreen() {
       statusSubscription.remove();
       void stopOfflineWakeWord().catch(() => undefined);
     };
-  }, [settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
+  }, [ensureVoiceMicrophonePermission, settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
 
   const captureCurrentScreen = useCallback(async () => {
     try {
