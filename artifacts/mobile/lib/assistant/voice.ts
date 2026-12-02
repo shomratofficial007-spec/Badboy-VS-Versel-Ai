@@ -479,7 +479,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
 
         const resSub = nativeModule.addListener(
           'result',
-          (event: { results?: Array<{ transcript?: string }>; isFinal?: boolean }) => {
+          (event: { results?: Array<{ transcript?: string; confidence?: number }>; isFinal?: boolean }) => {
             const results = event.results ?? [];
             if (!results.length) return;
             const transcript = selectBestRecognitionTranscript(results);
