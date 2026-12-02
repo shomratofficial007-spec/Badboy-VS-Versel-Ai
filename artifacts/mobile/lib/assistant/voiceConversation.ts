@@ -3,7 +3,7 @@ export const WAKE_WORD_FOLLOWUP_TIMEOUT_MS = 25_000;
 /** Safety cap for a single spoken turn; continuous sessions start a fresh turn afterwards. */
 export const VOICE_MAX_RECORDING_MS = 120_000;
 
-export type VoiceConversationMode = 'wake' | 'manual' | null;
+export type VoiceConversationMode = 'wake' | 'manual' | 'live' | null;
 
 /** Manual voice stays open until the user stops it; wake-word follow-up expires only before speech starts. */
 export function shouldExpireWakeWordFollowup(
@@ -26,16 +26,16 @@ export function shouldContinueVoiceConversation(
  * Only an explicitly activated Hey Badboy wake-word conversation auto-submits turns.
  */
 export function shouldAutoSubmitVoiceTranscript(
-  _autoSubmitEnabled: boolean,
+  autoSubmitEnabled: boolean,
   sessionMode: VoiceConversationMode,
 ): boolean {
-  return sessionMode === 'wake';
+  return sessionMode === 'live' || (sessionMode === 'wake' && autoSubmitEnabled);
 }
 
 /** Only a Hey Badboy wake-word session may automatically start another capture. */
 export function shouldContinueVoiceSession(
   sessionMode: VoiceConversationMode,
-  _autoSubmitEnabled: boolean,
+  autoSubmitEnabled: boolean,
 ): boolean {
-  return sessionMode === 'wake';
+  return sessionMode === 'live' || (sessionMode === 'wake' && autoSubmitEnabled);
 }
