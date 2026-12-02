@@ -147,7 +147,7 @@ Each of the 12 requirements must have its own traceable tests and evidence. Repo
 | CI | All required checks on the exact latest PR head SHA |
 | Physical device | Actual microphone, wake-word, noise, keyboard, widget, and responsive behavior checks |
 
-Use **PASS**, **FAIL**, **PENDING**, **SKIPPED**, or **BLOCKED** per check. A build or unit-test pass does not prove real-world acoustic behavior. Physical-device testing must be reported separately.
+Use **PASS**, **FAIL**, **PENDING**, **SKIPPED**, or **BLOCKED** per check with these exact meanings:\n\n- **PASS:** implementation exists and the required acceptance evidence has passed.\n- **FAIL:** an executed test or acceptance check disproved the required behavior.\n- **PENDING:** implementation or verification has not yet been validated, CI has not run, or physical-device testing remains outstanding.\n- **BLOCKED:** a concrete required implementation or dependency is absent, preventing acceptance; never use this status solely because a physical Android device is unavailable or device testing has not run.\n- **SKIPPED:** a check was deliberately not run, with its reason recorded.\n\nKeep implementation status separate from device-validation status. A build or unit-test pass does not prove real-world acoustic behavior. Physical-device testing must be reported separately and remains **PENDING** until performed.
 
 ## Source-Level Implementation Status Snapshot
 
@@ -160,15 +160,15 @@ This table records what is currently present in the PR branch. It is not a claim
 | 3 | Empty composer selects attachment, microphone recording, and live voice. | PENDING |
 | 4 | Explicit live session mode supports continuous capture, reply TTS, and stop handling. | PENDING |
 | 5 | Reply TTS is gated by active voice session and Voice Output setting; ordinary chat does not start TTS. | PENDING |
-| 6 | A three-frame transient filter exists; the offline wake-word service has Android NoiseSuppressor/AEC. The active Expo recording path now requests Android VOICE_COMMUNICATION audio processing (platform AEC/AGC when available), but it does not yet have verified NoiseSuppressor/model-based VAD behavior or provider confidence metadata. | BLOCKED |
+| 6 | Android SpeechRecognizer now owns the active Android voice-capture microphone when available, providing platform speech segmentation/VAD and interim/final recognition confidence; auto-submit requires an explicit confidence score of at least 0.55. The offline wake-word service has Android NoiseSuppressor/AEC. The Expo Audio fallback requests VOICE_COMMUNICATION processing, but explicit NoiseSuppressor/AEC attachment to the active speech-capture path and acoustic false-activation validation are still missing. | BLOCKED (implementation); PENDING (device validation) |
 | 7 | KeyboardProvider, KeyboardAvoidingView, multiline composer, explicit Android Back-to-dismiss handling with a targeted unit test, and safe-area spacing are present. Device/keyboard matrix is not run. | PENDING |
-| 8 | Animated logo/visualizer and floating status animation are present. Live partial transcription beside the widget is not yet implemented. | BLOCKED |
+| 8 | Android SpeechRecognizer interim results are wired into the active single-microphone voice path; partial text is reflected in the compact floating widget status beside the animated logo. If native recognition is unavailable, the existing Expo Audio fallback remains active and does not provide partial transcript updates. | PENDING (implementation coverage); PENDING (device validation) |
 | 9 | Compact draggable widget, separate hide/stop controls, wake-triggered widget restore, and the exact offline standby notification text (centralized with a targeted assertion) are present in source. Android lifecycle behavior is not device-verified. | PENDING |
 | 10 | Inverted-list near-latest scroll policy and return-to-latest control have targeted unit tests. | PENDING |
 | 11 | Runtime permission rationale/request and App Info route for permanent denial are present. Android-version behavior is not device-verified. | PENDING |
 | 12 | Flexible layouts and default orientation support are present. Small/large screen, landscape, density, and font-scale matrix is not run. | PENDING |
 
-**Verification state:** targeted source tests have been added, but were not executed in this environment. GitHub Actions currently returns no workflow runs for the latest commit SHA. Android APK build, full regression/security checks, and physical-device checks therefore remain **PENDING**. Requirement 6 and Requirement 8 remain **BLOCKED** on the missing implementation noted above.
+**Verification state:** targeted source tests have been added for confidence callbacks and the confidence acceptance gate, but they have not yet been executed. GitHub Actions status must be checked against the latest exact PR head SHA. Android APK build, full regression/security checks, and physical-device checks remain **PENDING**. Requirement 6 remains **BLOCKED** only on explicit active-path noise suppression/AEC integration and acoustic false-activation acceptance; its physical-device validation is **PENDING**. Requirement 8 has source implementation for Android native recognition partials; its automated tests, fallback-path coverage, and physical-device validation remain **PENDING**.
 
 ## Current Status
 
