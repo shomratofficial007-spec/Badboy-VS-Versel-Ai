@@ -63,7 +63,9 @@ import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
 import {
   shouldAutoSubmitVoiceTranscript,
   shouldContinueVoiceConversation,
+  shouldContinueVoiceSession,
   shouldExpireWakeWordFollowup,
+  VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
 } from '@/lib/assistant/voiceConversation';
 
@@ -133,11 +135,13 @@ export default function ChatScreen() {
   const audioRecordingStartedRef = useRef(false);
   const transcriptionInFlightRef = useRef(false);
   const voiceTurnFinalizingRef = useRef(false);
+  const voiceCaptureStartingRef = useRef(false);
   const speechDetectedRef = useRef(false);
   const lastVoiceActivityAtRef = useRef(0);
   const voiceSessionActiveRef = useRef(false);
   const voiceSessionModeRef = useRef<'wake' | 'manual' | null>(null);
   const wakeFollowupTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wakeFollowupTokenRef = useRef(0);
   const wakeResumePromiseRef = useRef<Promise<void> | null>(null);
   const wakeWordAllowedRef = useRef(false);
   wakeWordAllowedRef.current = Platform.OS === 'android' && settings.voiceProcessingConsent && settings.wakeWordEnabled && settings.voiceInputEnabled;
@@ -285,19 +289,38 @@ export default function ChatScreen() {
     }
   }, []);
 
-  const setVoiceSession = useCallback((mode: 'wake' | 'manual' | null) => {
-    voiceSessionModeRef.current = mode;
-    setVoiceSessionMode(mode);
-    voiceSessionActiveRef.current = mode !== null;
+  const clearWakeFollowupTimer = useCallback(() => {
+    wakeFollowupTokenRef.current += 1;
     if (wakeFollowupTimerRef.current) {
       clearTimeout(wakeFollowupTimerRef.current);
       wakeFollowupTimerRef.current = null;
     }
   }, []);
 
+  const setVoiceSession = useCallback((mode: 'wake' | 'manual' | null) => {
+    voiceSessionModeRef.current = mode;
+    setVoiceSessionMode(mode);
+    voiceSessionActiveRef.current = mode !== null;
+    clearWakeFollowupTimer();
+  }, [clearWakeFollowupTimer]);
+
   const startVoiceCapture = useCallback(async (mode: 'wake' | 'manual') => {
     if (!shouldContinueVoiceConversation(mode, voiceSessionActiveRef.current) || voiceSessionModeRef.current !== mode) return;
+    if (
+      voiceCaptureStartingRef.current ||
+      transcriptionInFlightRef.current ||
+      audioRecordingStartedRef.current ||
+      audioRecorder.isRecording
+    ) return;
+
+    voiceCaptureStartingRef.current = true;
+    clearWakeFollowupTimer();
     try {
+      if (mode === 'manual') {
+        // The offline wake listener owns an AudioRecord; stop it before the
+        // conversation recorder opens so only one component owns the mic.
+        await stopOfflineWakeWord().catch(() => undefined);
+      }
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) throw new Error(getVoiceErrorMessage('permission_denied'));
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -306,20 +329,35 @@ export default function ChatScreen() {
       speechDetectedRef.current = false;
       lastVoiceActivityAtRef.current = 0;
       audioRecordingStartedRef.current = true;
-      audioRecorder.record();
+      audioRecorder.record({ forDuration: VOICE_MAX_RECORDING_MS / 1000 });
       setError(null);
       setListening(true);
       if (mode === 'wake') {
+        const token = wakeFollowupTokenRef.current;
         wakeFollowupTimerRef.current = setTimeout(() => {
+          if (token !== wakeFollowupTokenRef.current) return;
           if (voiceSessionModeRef.current !== 'wake' || !shouldExpireWakeWordFollowup(mode, speechDetectedRef.current) || !audioRecordingStartedRef.current) return;
+          wakeFollowupTimerRef.current = null;
           audioRecordingStartedRef.current = false;
-          void audioRecorder.stop().catch(() => undefined).finally(async () => {
+          void (async () => {
+            try {
+              await audioRecorder.stop();
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : 'মাইক্রোফোন বন্ধ করা যায়নি।');
+              setListening(false);
+              setVoiceSession(null);
+              return;
+            }
+            const recordingUri = audioRecorder.uri;
+            if (recordingUri) {
+              await FileSystem.deleteAsync(recordingUri, { idempotent: true }).catch(() => undefined);
+            }
             setListening(false);
             await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
             setVoiceSession(null);
             voiceSessionActiveRef.current = true;
             await resumeWakeWord();
-          });
+          })();
         }, WAKE_WORD_FOLLOWUP_TIMEOUT_MS);
       }
     } catch (cause) {
@@ -327,13 +365,13 @@ export default function ChatScreen() {
       setListening(false);
       await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
       setError(cause instanceof Error ? cause.message : 'মাইক্রোফোন চালু করা যায়নি।');
-      if (mode === 'wake') {
-        setVoiceSession(null);
-        voiceSessionActiveRef.current = true;
-        await resumeWakeWord();
-      }
+      setVoiceSession(null);
+      voiceSessionActiveRef.current = true;
+      await resumeWakeWord();
+    } finally {
+      voiceCaptureStartingRef.current = false;
     }
-  }, [audioRecorder, resumeWakeWord, setVoiceSession]);
+  }, [audioRecorder, clearWakeFollowupTimer, resumeWakeWord, setVoiceSession]);
 
   const pickChatAttachment = useCallback(async () => {
     if (attachmentBusy || (pendingAttachments?.length ?? 0) >= 4) return;
@@ -387,9 +425,13 @@ export default function ChatScreen() {
     }
   }, [attachmentBusy, pendingAttachments?.length]);
 
-  const sendMessage = useCallback(async (rawText: string) => {
+  const sendMessage = useCallback(async (rawText: string): Promise<boolean> => {
     const text = rawText.trim();
-    if ((!text && !(pendingAttachments?.length ?? 0)) || busy || attachmentBusy) return;
+    if (!text && !(pendingAttachments?.length ?? 0)) return false;
+    if (busy || attachmentBusy) {
+      setError('AI আগের উত্তর শেষ করছে। একটু পরে আবার চেষ্টা করুন।');
+      return false;
+    }
     Keyboard.dismiss();
     setDraft('');
     setError(null);
@@ -415,12 +457,12 @@ export default function ChatScreen() {
       if (voiceSessionActiveRef.current) {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
-        if (activeMode && !voiceTurnFinalizingRef.current) await startVoiceCapture(activeMode);
+        if (activeMode && !voiceTurnFinalizingRef.current && shouldContinueVoiceSession(activeMode, settings.autoSubmitVoice)) await startVoiceCapture(activeMode);
       }
       setTimeout(() => {
         void openYouTubeUrl(url, appUrl);
       }, 800);
-      return;
+      return true;
     }
 
     if (isGeneralMusicRequest(text)) {
@@ -434,7 +476,7 @@ export default function ChatScreen() {
       if (voiceSessionActiveRef.current) {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
-        if (activeMode && !voiceTurnFinalizingRef.current) await startVoiceCapture(activeMode);
+        if (activeMode && !voiceTurnFinalizingRef.current && shouldContinueVoiceSession(activeMode, settings.autoSubmitVoice)) await startVoiceCapture(activeMode);
       }
       if (!voiceSessionActiveRef.current && isDictationAvailable() && settings.voiceProcessingConsent) {
         setTimeout(() => {
@@ -456,7 +498,7 @@ export default function ChatScreen() {
       } else if (!voiceSessionActiveRef.current) {
         await resumeWakeWord();
       }
-      return;
+      return true;
     }
 
     if (!settings.onlineAI) {
@@ -465,7 +507,7 @@ export default function ChatScreen() {
       setError('অফলাইন মোড চালু আছে। বার্তা AI-তে পাঠানো হচ্ছে না।');
       setBusy(false);
       await resumeWakeWord();
-      return;
+      return false;
     }
 
     const attachmentsToSend = pendingAttachments ?? [];
@@ -548,7 +590,7 @@ export default function ChatScreen() {
       if (voiceSessionActiveRef.current) {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
-        if (activeMode && !voiceTurnFinalizingRef.current) await startVoiceCapture(activeMode);
+        if (activeMode && !voiceTurnFinalizingRef.current && shouldContinueVoiceSession(activeMode, settings.autoSubmitVoice)) await startVoiceCapture(activeMode);
       } else if (voiceMode && settings.voiceOutputEnabled && answer.content.trim()) {
         await new Promise<void>((resolve) => {
           setSpeakingMessageId(answer.id);
@@ -564,6 +606,7 @@ export default function ChatScreen() {
         });
       }
     }
+    return true;
   }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, startVoiceCapture, voiceMode]);
 
   const requestImprovement = useCallback(async () => {
@@ -606,6 +649,7 @@ export default function ChatScreen() {
     audioRecordingStartedRef.current = false;
     setTranscribing(true);
     let recordingUri: string | null = null;
+    let turnSubmitted = false;
 
     try {
       if (audioRecorder.isRecording) await audioRecorder.stop();
@@ -617,7 +661,9 @@ export default function ChatScreen() {
       await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
       setListening(false);
       setDraft(transcript);
-      if (shouldAutoSubmitVoiceTranscript(settings.autoSubmitVoice, voiceSessionModeRef.current)) await sendMessage(transcript);
+      if (shouldAutoSubmitVoiceTranscript(settings.autoSubmitVoice, voiceSessionModeRef.current)) {
+        turnSubmitted = await sendMessage(transcript);
+      }
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -634,15 +680,23 @@ export default function ChatScreen() {
       transcriptionInFlightRef.current = false;
       voiceTurnFinalizingRef.current = false;
       const activeMode = voiceSessionModeRef.current;
-      if (activeMode && voiceSessionActiveRef.current) {
+      if (
+        turnSubmitted &&
+        activeMode &&
+        voiceSessionActiveRef.current &&
+        shouldContinueVoiceSession(activeMode, settings.autoSubmitVoice)
+      ) {
         await startVoiceCapture(activeMode);
-      } else if (!activeMode) {
-        // If recording/transcription failed before sendMessage owned the turn,
-        // restore offline wake-word listening instead of leaving the assistant idle.
+      } else {
+        if (activeMode) setVoiceSession(null);
+        // A completed turn that was not submitted (auto-submit off, busy, or a
+        // transcription failure) must not leave the microphone open and overwrite
+        // the draft. Return to wake-word standby instead.
+        voiceSessionActiveRef.current = true;
         await resumeWakeWord();
       }
     }
-  }, [audioRecorder, resumeWakeWord, selectedLang, sendMessage, settings.autoSubmitVoice, startVoiceCapture]);
+  }, [audioRecorder, resumeWakeWord, selectedLang, sendMessage, setVoiceSession, settings.autoSubmitVoice, startVoiceCapture]);
 
   useEffect(() => {
     if (!updateVoiceRecordingLifecycle(
