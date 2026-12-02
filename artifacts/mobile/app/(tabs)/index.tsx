@@ -60,6 +60,11 @@ import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryCont
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
 import { readVisibleScreenText } from '@/lib/assistant/jarvis';
 import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
+import {
+  shouldContinueVoiceConversation,
+  shouldExpireWakeWordFollowup,
+  WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
+} from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
   ...RecordingPresets.HIGH_QUALITY,
@@ -289,7 +294,7 @@ export default function ChatScreen() {
   }, []);
 
   const startVoiceCapture = useCallback(async (mode: 'wake' | 'manual') => {
-    if (voiceSessionModeRef.current !== mode) return;
+    if (!shouldContinueVoiceConversation(mode, voiceSessionActiveRef.current) || voiceSessionModeRef.current !== mode) return;
     try {
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) throw new Error(getVoiceErrorMessage('permission_denied'));
@@ -304,7 +309,7 @@ export default function ChatScreen() {
       setListening(true);
       if (mode === 'wake') {
         wakeFollowupTimerRef.current = setTimeout(() => {
-          if (voiceSessionModeRef.current !== 'wake' || speechDetectedRef.current || !audioRecordingStartedRef.current) return;
+          if (voiceSessionModeRef.current !== 'wake' || !shouldExpireWakeWordFollowup(mode, speechDetectedRef.current) || !audioRecordingStartedRef.current) return;
           audioRecordingStartedRef.current = false;
           void audioRecorder.stop().catch(() => undefined).finally(async () => {
             setListening(false);
@@ -313,7 +318,7 @@ export default function ChatScreen() {
             voiceSessionActiveRef.current = true;
             await resumeWakeWord();
           });
-        }, 25_000);
+        }, WAKE_WORD_FOLLOWUP_TIMEOUT_MS);
       }
     } catch (cause) {
       audioRecordingStartedRef.current = false;
@@ -610,7 +615,7 @@ export default function ChatScreen() {
       await setAudioModeAsync({ allowsRecording: false }).catch(() => undefined);
       setListening(false);
       setDraft(transcript);
-      if (settings.autoSubmitVoice) await sendMessage(transcript);
+      if (settings.autoSubmitVoice || voiceSessionModeRef.current !== null) await sendMessage(transcript);
     } catch (cause) {
       setError(
         cause instanceof Error
