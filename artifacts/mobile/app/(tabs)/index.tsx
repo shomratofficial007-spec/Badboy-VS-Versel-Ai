@@ -502,7 +502,9 @@ export default function ChatScreen() {
             if (voiceTranscriptSubmittedRef.current || !voiceSessionActiveRef.current) return;
             if (voiceSessionModeRef.current) setVoiceSession(null);
             voiceSessionActiveRef.current = true;
-            void resumeWakeWord();
+            void resumeWakeWord().catch((cause) => {
+              setError(cause instanceof Error ? cause.message : 'Hey Badboy পুনরায় চালু করা যায়নি।');
+            });
           },
         });
         return;
@@ -1121,10 +1123,14 @@ export default function ChatScreen() {
       if (settings.floatingAssistantEnabled) {
         void showFloatingAssistant().catch(() => undefined);
       }
-      void stopOfflineWakeWord().finally(() => {
-        if (active) void toggleVoiceRef.current();
-        setTimeout(() => { wakeHandoffRef.current = false; }, 1800);
-      });
+      void stopOfflineWakeWord()
+        .then(() => active ? toggleVoiceRef.current() : undefined)
+        .catch((cause) => {
+          if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy থেকে Voice Mode চালু করা যায়নি।');
+        })
+        .finally(() => {
+          setTimeout(() => { wakeHandoffRef.current = false; }, 1800);
+        });
     });
     const statusSubscription = subscribeToWakeWordStatus((status) => {
       if (!active || !wakeWordAllowedRef.current) return;
