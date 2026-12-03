@@ -64,6 +64,7 @@ import { loadEnabledPluginIds } from '@/lib/assistant/pluginStorage';
 import { getDeveloperModeSkillContext } from '@/lib/assistant/developerModeSkill';
 import { createStreamChunkBuffer } from '@/lib/assistant/streamChunkBuffer';
 import { createWakeWordLifecycle } from '@/lib/assistant/wakeWordLifecycle';
+import { runWakeWordRetry } from '@/lib/assistant/wakeWordRetry';
 import { createChatLatencyTracker } from '@/lib/assistant/chatLatencyMetrics';
 import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryContext';
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
@@ -334,8 +335,9 @@ export default function ChatScreen() {
     }
 
     // The whole retry loop is one queue task, so its native start/stop/status
-    // calls cannot interleave with an effect restart or cleanup stop. Never
-    // enqueue from inside this task.
+    // calls cannot interleave with an effect restart or cleanup stop.
+    // runWakeWordRetry re-checks this generation at every async boundary and
+    // releases a listener that opened after ownership was lost.
     const resumeGeneration = wakeWordLifecycle.currentGeneration();
     const resumeTask = wakeWordLifecycle.enqueue(async () => {
       // An effect restart/settings change owns the newer generation; do not
@@ -348,64 +350,43 @@ export default function ChatScreen() {
       }
       if (voiceSessionModeRef.current !== null) return;
 
-      let lastError = 'Hey Badboy পুনরায় চালু করা যায়নি।';
       setWakeWordReady(false);
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        if (voiceSessionModeRef.current !== null) return;
-        try {
-          let status = await startOfflineWakeWord();
-          // Native start() initially reports "starting". Do not treat that as
-          // success until AudioRecord/model initialization reports "listening".
-          for (let check = 0; check < 24; check += 1) {
-            if (!wakeWordAllowedRef.current || voiceSessionModeRef.current !== null) {
-              await stopOfflineWakeWord().catch(() => undefined);
-              if (voiceSessionModeRef.current === null) {
-                voiceSessionActiveRef.current = false;
-                setWakeWordReady(false);
-              }
-              return;
-            }
-            if (status.state === 'listening') {
-              voiceSessionActiveRef.current = false;
-              setWakeWordReady(true);
-              setWakeDetected(false);
-              return;
-            }
-            if (status.state === 'error') {
-              lastError = status.message ?? lastError;
-              break;
-            }
-            await new Promise<void>((resolve) => setTimeout(resolve, 150));
-            status = await getOfflineWakeWordStatus();
-          }
-          if (status.state === 'error') lastError = status.message ?? lastError;
-          else lastError = 'Android-এর Hey Badboy listener চালু হতে সময় নিচ্ছে।';
-        } catch (cause) {
-          lastError = cause instanceof Error ? cause.message : lastError;
-        }
+      const outcome = await runWakeWordRetry({
+        start: startOfflineWakeWord,
+        stop: stopOfflineWakeWord,
+        getStatus: getOfflineWakeWordStatus,
+        sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+        isCurrent: () => wakeWordLifecycle.isCurrent(resumeGeneration),
+        isAllowed: () => wakeWordAllowedRef.current,
+        isVoiceSessionActive: () => voiceSessionModeRef.current !== null,
+      });
 
-        if (/permission/i.test(lastError)) {
-          // Permission denial needs user action; repeated retries would re-prompt without helping.
-          wakeWordAllowedRef.current = false;
-          setWakeWordReady(false);
-          break;
-        }
-        if (!wakeWordAllowedRef.current || voiceSessionModeRef.current !== null) {
-          await stopOfflineWakeWord().catch(() => undefined);
-          if (voiceSessionModeRef.current === null) {
-            voiceSessionActiveRef.current = false;
-            setWakeWordReady(false);
-          }
-          return;
-        }
-        await stopOfflineWakeWord().catch(() => undefined);
-        if (attempt < 2) await new Promise<void>((resolve) => setTimeout(resolve, 400));
+      if (outcome.status === 'listening') {
+        voiceSessionActiveRef.current = false;
+        setWakeWordReady(true);
+        setWakeDetected(false);
+        return;
+      }
+      if (
+        outcome.status === 'stale' ||
+        (outcome.status === 'cancelled' && outcome.reason === 'voice-session')
+      ) {
+        // A newer effect or Voice Mode owns the microphone. Never overwrite
+        // its state or let this old retry continue.
+        return;
+      }
+      if (outcome.status === 'cancelled') {
+        voiceSessionActiveRef.current = false;
+        setWakeWordReady(false);
+        return;
       }
 
+      // permission-denied and failed both leave wake-word standby unavailable
+      // until the user fixes permission/settings or a new effect starts.
       voiceSessionActiveRef.current = false;
       wakeWordAllowedRef.current = false;
       setWakeWordReady(false);
-      setError(lastError);
+      setError(outcome.message);
     });
 
     wakeResumePromiseRef.current = resumeTask;

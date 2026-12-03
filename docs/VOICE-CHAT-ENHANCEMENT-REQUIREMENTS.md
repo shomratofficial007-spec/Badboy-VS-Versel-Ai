@@ -170,7 +170,7 @@ Status follows the definitions above. **Automated evidence** means source-level 
 | 5 | Voice response and automatic TTS | Voice-mode TTS gating, Auto Speak Replies opt-in gating, stopped-turn suppression, and Settings toggle tests | PASS | PENDING (device TTS/interruption behavior) |
 | 6 | Noise protection and false activation prevention | Deterministic VAD, transient-sound, confidence, transcript-quality, and auto-submit gate tests; AEC/NoiseSuppressor attached to the custom AudioRecord path | PASS (deterministic gates) | PENDING (actual acoustic rejection matrix) |
 | 7 | Keyboard and composer positioning | Android Back-to-dismiss behavior test; KeyboardProvider/KeyboardAvoidingView/safe-area source path | PASS | PENDING (real keyboard heights, orientation, screen sizes) |
-| 8 | Wake-word activation UI and live transcription | Wake-word event/status bridge tests, generation-safe lifecycle tests, voice-session suppression, and serial start/stop tests | PASS | PENDING (animation/live-transcript and handoff behavior on device) |
+| 8 | Wake-word activation UI and live transcription | Wake-word event/status bridge tests, generation-safe lifecycle tests, voice-session suppression, serial start/stop tests, and retry-loop generation guards | PASS | PENDING (animation/live-transcript and handoff behavior on device) |
 | 9 | Movable floating widget and offline reactivation | Widget permission/start/stop, hide-versus-close, standby-notification, and wake-restore tests | PASS | PENDING (overlay, drag, notification, and reactivation behavior on device) |
 | 10 | Chat history scrolling during voice conversation | Near-latest scroll policy and return-to-latest tests | PASS | PENDING (scroll during live voice on device) |
 | 11 | Android microphone permission management | Microphone/notification permission gating, App Info recovery, wake permission revalidation, and lifecycle-generation tests | PASS | PENDING (permission revoke/regrant and Android Settings round-trip) |
@@ -191,7 +191,7 @@ The environment used for this branch has no `adb` connection or attached Android
 
 ## Verification Log
 
-- **Mobile unit/integration tests:** 388 passed, 0 failed on the wake-word lifecycle change (includes new lifecycle generation, pending-permission, stale-rejection, voice-session-guard, and concurrent start/stop tests).
+- **Mobile unit/integration tests:** 393 passed, 0 failed on the wake-word lifecycle change (includes new lifecycle generation, pending-permission, stale-rejection, voice-session-guard, concurrent start/stop, and retry-loop generation tests).
 - **TypeScript:** mobile `tsc --noEmit` passed.
 - **Lint:** ESLint passed on the changed mobile files.
 - **Android CI:** debug and release APK jobs must be green on the exact final PR head; the PR Checks tab is the source of truth.
@@ -201,6 +201,6 @@ The environment used for this branch has no `adb` connection or attached Android
 
 ## Current Status
 
-Automated implementation and regression coverage are present for all 12 requirements in the PR branch. Every requirement remains **PENDING** overall because the physical-device acceptance matrix has not been executed. The wake-word lifecycle now uses one FIFO queue for all native start/stop operations, generation guards for stale effect work, and a Voice Mode gate during effect restart.
+Automated implementation and regression coverage are present for all 12 requirements in the PR branch. Every requirement remains **PENDING** overall because the physical-device acceptance matrix has not been executed. The wake-word lifecycle now uses one FIFO queue for all native start/stop operations, generation guards for stale effect work, a Voice Mode gate during effect restart, and a retry loop that re-checks its owning generation after every async boundary so a torn-down effect cannot reopen the microphone.
 
 Do not mark a requirement complete from source inspection or unit tests alone. Keep the pull request open for owner review; do not merge without explicit owner approval and the physical-device evidence requested above.
