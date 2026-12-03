@@ -196,6 +196,21 @@ test('native TTS honors the selected installed voice and reports playback lifecy
   assert.ok(nativeStopCount >= 1);
 });
 
+test('native TTS auto-selects voice by text language, ignoring requested/default locale', async () => {
+  reset();
+  const voice = await voicePromise;
+  // Bangla text + requested en-US → bn-BD
+  assert.equal(voice.speak('আমি ভালো আছি', 'en-US', {}), true);
+  await flush();
+  assert.equal(nativeTtsOptions.language, 'bn-BD');
+
+  reset();
+  // English text + requested bn-BD default → en-US
+  assert.equal(voice.speak('I am fine', 'bn-BD', {}), true);
+  await flush();
+  assert.equal(nativeTtsOptions.language, 'en-US');
+});
+
 test('native TTS rejects blank text and stopSpeaking safely stops the provider', async () => {
   reset();
   const voice = await voicePromise;
@@ -207,10 +222,11 @@ test('native TTS rejects blank text and stopSpeaking safely stops the provider',
   voice.stopSpeaking();
   assert.ok(nativeStopCount >= 1);
 });
-test('cloud TTS failure falls back to the device voice using the selected locale', async () => {
+test('cloud TTS failure falls back to the device voice using the auto-detected language', async () => {
   reset();
   const voice = await voicePromise;
   const events: string[] = [];
+  // English text auto-selects the en-US voice; the requested 'zu-ZA' default is ignored.
   assert.equal(voice.speak('Hello', 'zu-ZA', {
     onStart: () => events.push('start'),
     onDone: () => events.push('done'),
@@ -218,7 +234,7 @@ test('cloud TTS failure falls back to the device voice using the selected locale
   }), true);
   await flush();
   assert.equal(nativeTtsText, 'Hello');
-  assert.equal(nativeTtsOptions.language, 'zu-ZA');
+  assert.equal(nativeTtsOptions.language, 'en-US');
   nativeTtsOptions.onStart();
   assert.deepEqual(events, ['start']);
 });

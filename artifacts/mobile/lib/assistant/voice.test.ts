@@ -29,6 +29,8 @@ import {
   supportsNativeContinuousRecognition,
   shouldRestartContinuousRecognition,
   getAndroidSpeechLanguageSwitchOptions,
+  containsBanglaText,
+  detectSpeechVoiceLanguage,
 } from './voice.ts';
 
 test('voice preferences are remembered per language and restored when switching back', () => {
@@ -126,6 +128,32 @@ test('voice language catalogue includes Bengali and English plus international l
   assert.equal(toggleQuickVoiceLanguage('bn-IN'), 'en-US');
   assert.equal(toggleQuickVoiceLanguage('en-US'), 'bn-BD');
   assert.equal(toggleQuickVoiceLanguage('es-ES'), 'bn-BD');
+});
+
+test('Bangla detection uses the Bangla Unicode block [\u0980-\u09FF]', () => {
+  // Bangla letters, vowel signs, digits inside the block
+  assert.equal(containsBanglaText('আমি'), true);
+  assert.equal(containsBanglaText('বাংলা'), true);
+  assert.equal(containsBanglaText('\u0980'), true, 'first code point of Bangla block');
+  assert.equal(containsBanglaText('\u09FF'), true, 'last code point of Bangla block');
+  assert.equal(containsBanglaText('\u0985\u09BE'), true);
+  assert.equal(containsBanglaText('০১২৩'), true, 'Bangla digits are inside the block');
+  // Outside the block: English, ASCII digits, other scripts, empty text
+  assert.equal(containsBanglaText('Hello world'), false);
+  assert.equal(containsBanglaText('123 !?'), false);
+  assert.equal(containsBanglaText('\u097F'), false, 'just before the Bangla block');
+  assert.equal(containsBanglaText('\u0A00'), false, 'just after the Bangla block');
+  assert.equal(containsBanglaText('नमस्ते'), false, 'Devanagari is not Bangla');
+  assert.equal(containsBanglaText(''), false);
+});
+
+test('automatic voice selection: Bangla text → bn-BD, otherwise → en-US, ignoring defaults', () => {
+  assert.equal(detectSpeechVoiceLanguage('আমি বাংলায় কথা বলছি'), 'bn-BD');
+  assert.equal(detectSpeechVoiceLanguage('হ্যালো Badboy'), 'bn-BD', 'any Bangla character selects Bangla voice');
+  assert.equal(detectSpeechVoiceLanguage('Hello, how are you?'), 'en-US');
+  assert.equal(detectSpeechVoiceLanguage('12345 !@#$%'), 'en-US');
+  assert.equal(detectSpeechVoiceLanguage('Hello বিশ্ব'), 'bn-BD', 'mixed text with Bangla selects Bangla voice');
+  assert.equal(detectSpeechVoiceLanguage(''), 'en-US');
 });
 
 test('TTS is stopped whenever the mobile app leaves the foreground', () => {
