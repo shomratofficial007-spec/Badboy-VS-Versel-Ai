@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 
+let tarmacKey: string | null = 'provider-key-test';
+
 let fetchHandler: (...args: any[]) => Promise<any> = async () => {
   throw new Error('Unexpected expoFetch call');
 };
@@ -39,7 +41,7 @@ mock.module('./providerSettings.ts', {
       { id: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
       { id: 'gemini', label: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
     ],
-    getProviderApiKey: async () => 'provider-key-test',
+    getProviderApiKey: async (id: string) => id === 'tarmac' ? tarmacKey : 'provider-key-test',
     getLocalOmniRouteApiKey: async () => 'local-key-test',
     normalizeProviderBaseUrl: (value: string) => value.endsWith('/') ? value.slice(0, -1) : value,
     normalizeTarmacBaseUrl: (value: string) => value.endsWith('/') ? value.slice(0, -1) : value,
@@ -136,6 +138,67 @@ test('streamReply routes selected-provider traffic through the authenticated Wor
   assert.equal(sent.model, 'gpt-4o-mini');
   assert.equal(sent.messages.at(-1).content, 'hello');
   assert.deepEqual(chunks, ['Provider reply']);
+});
+
+test('a fresh install without a Tarmac key uses the authenticated Worker instead of failing the first reply', async () => {
+  const { streamReply } = await apiPromise;
+  tarmacKey = null;
+  try {
+    let url = '';
+    let auth = '';
+    let body: any;
+    fetchHandler = async (input, init) => {
+      url = String(input);
+      auth = new Headers(init?.headers).get('Authorization') ?? '';
+      body = JSON.parse(String(init?.body));
+      return streamResponse([
+        'data: {"content":"Worker reply"}\n\n',
+        'data: [DONE]\n\n',
+      ]);
+    };
+    const chunks: string[] = [];
+    await streamReply('hello', {
+      aiProvider: 'tarmac', aiModel: 'best', aiBaseUrl: 'http://127.0.0.1:8000/v1',
+      personality: 'helpful', voiceLanguage: 'en-US', developerMode: false,
+    } as any, (chunk) => chunks.push(chunk));
+    assert.equal(url, 'https://worker.example/api/assistant/chat');
+    assert.equal(auth, 'Bearer owner-token-test');
+    assert.equal(body.message, 'hello');
+    assert.deepEqual(chunks, ['Worker reply']);
+  } finally {
+    tarmacKey = 'provider-key-test';
+  }
+});
+
+test('agentic chat without a Tarmac key reports the server fallback reason and stays on the Worker', async () => {
+  const { streamAgenticReply } = await apiPromise;
+  tarmacKey = null;
+  try {
+    let url = '';
+    let body: any;
+    fetchHandler = async (input, init) => {
+      url = String(input);
+      body = JSON.parse(String(init?.body));
+      return streamResponse([
+        'data: {"content":"Worker agent reply"}\n\n',
+        'data: [DONE]\n\n',
+      ]);
+    };
+    const routes: any[] = [];
+    const chunks: string[] = [];
+    await streamAgenticReply('hello', {
+      aiProvider: 'tarmac', aiModel: 'best', aiBaseUrl: 'http://127.0.0.1:8000/v1',
+      localOmniRouteEnabled: true,
+      personality: 'helpful', voiceLanguage: 'en-US', developerMode: false,
+    } as any, [], (chunk) => chunks.push(chunk), undefined, undefined, undefined, undefined, (status) => routes.push(status));
+    assert.equal(url, 'https://worker.example/api/assistant/agent');
+    assert.equal(body.provider, undefined);
+    assert.deepEqual(chunks, ['Worker agent reply']);
+    assert.equal(routes[0].route, 'worker');
+    assert.match(routes[0].reason, /Tarmac API Key/);
+  } finally {
+    tarmacKey = 'provider-key-test';
+  }
 });
 
 test('Tarmac chat connects directly to the device loopback endpoint without sending its key to the Worker', async () => {

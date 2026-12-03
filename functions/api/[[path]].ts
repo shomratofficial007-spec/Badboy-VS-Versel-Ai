@@ -12,6 +12,7 @@ import { handleIntegrationRequest, type IntegrationEnv } from "./integrationHub.
 import { handleAttachmentRequest } from "./attachments.ts";
 import { buildGeminiTranscriptionInstruction, buildTranscriptionPrompt } from "./transcriptionPrompt.ts";
 import { OPENROUTER_FREE_MODELS, OPENROUTER_FREE_ROUTER } from "./openrouterModels.ts";
+import { formatTemporalContextForPrompt } from "./temporalContext.ts";
 // Cloudflare Worker API: Native Developer Agent controls optional AI provider adapters.
 // Ordinary /api/assistant/chat remains on its existing OpenRouter route.
 
@@ -430,7 +431,7 @@ function systemInstruction(personality: string, developerMode: boolean) {
   const developer =
     "Developer Mode Enabled: Assist the user in building, refining, and executing feature development for their Voice Memory Assistant. Parse feature requests across Web Development, Android App & APK Builder, Auto QA, Project Brain, and Self Development. Generate structured step-by-step development plans, detail file paths, write clean TS/TSX code, outline tests/typechecks, and guide GitHub branch & Pull Request workflows without claiming unverified PR creation or automatic production deployments.";
   const custom = personality.trim().slice(0, 1000);
-  return [base, developerMode ? developer : "", custom]
+  return [base, formatTemporalContextForPrompt(), developerMode ? developer : "", custom]
     .filter(Boolean)
     .join("\n\n");
 }

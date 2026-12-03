@@ -2,6 +2,7 @@ import { handleIntegrationRequest, type IntegrationEnv } from "./integrationHub.
 import { bytesToBase64, loadOwnerAttachments } from "./attachments.ts";
 import type { D1Database } from "./agentStorage.ts";
 import { OPENROUTER_FREE_MODELS, OPENROUTER_FREE_ROUTER } from "./openrouterModels.ts";
+import { buildTemporalContext, formatTemporalContextForPrompt } from "./temporalContext.ts";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const [FREE_LIGHTNING, FREE_ULTRA, FREE_FLINT, FREE_PARTICLE] = OPENROUTER_FREE_MODELS;
@@ -288,7 +289,16 @@ export function executeAgentTool(name: string, rawArguments: string): { ok: bool
       return { ok: true, result: { expression: args.expression, value: evaluateSafeExpression(args.expression) } };
     }
     if (name === "current_datetime") {
-      return { ok: true, result: { isoUtc: new Date().toISOString(), timezone: "UTC" } };
+      const temporal = buildTemporalContext();
+      return {
+        ok: true,
+        result: {
+          ...temporal,
+          // Keep the original fields for older clients that already parse them.
+          isoUtc: temporal.isoUtc,
+          timezone: temporal.timeZone,
+        },
+      };
     }
     if (name === "count_words") {
       if (typeof args.text !== "string" || args.text.length > 10000) throw new Error("text must be a string up to 10,000 characters.");
@@ -480,7 +490,7 @@ function systemPrompt(personality: string, developerMode: boolean): string {
   const developer = developerMode
     ? "Developer mode: help with software architecture, code reasoning, testing, and safe implementation plans. Never claim repository changes, builds, or deployments unless an authorized tool actually completed them."
     : "";
-  return [base, developer, personality.slice(0, 1000)].filter(Boolean).join("\n\n");
+  return [base, formatTemporalContextForPrompt(), developer, personality.slice(0, 1000)].filter(Boolean).join("\n\n");
 }
 
 function modelErrorMessage(payload: CompletionResponse, status: number): string {

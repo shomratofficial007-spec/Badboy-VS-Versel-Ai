@@ -67,12 +67,12 @@ after(() => {
   mock.reset();
 });
 
-function harness(platformOS = 'android', available = true, microphoneGranted = true, notificationGranted = true) {
+function harness(platformOS = 'android', available = true, microphoneGranted = true, notificationGranted = true, supported = true) {
   const calls: Array<{ method: string; value?: unknown }> = [];
   const listeners = new Map<string, (value: never) => void>();
   let removed = false;
   const native = {
-    isSupported: () => { calls.push({ method: 'isSupported' }); return true; },
+    isSupported: () => { calls.push({ method: 'isSupported' }); return supported; },
     getStatus: async () => { calls.push({ method: 'getStatus' }); return listening; },
     start: async (options?: { threshold?: number }) => { calls.push({ method: 'start', value: options }); return listening; },
     stop: async () => { calls.push({ method: 'stop' }); return stopped; },
@@ -139,6 +139,18 @@ test('missing native module fails closed without throwing from support/status/st
   assert.equal((await bridge.getOfflineWakeWordStatus()).enabled, false);
   assert.equal((await bridge.stopOfflineWakeWord()).state, 'stopped');
   await assert.rejects(bridge.startOfflineWakeWord(), /unavailable in this app build/);
+});
+
+test('an Android build below API 34 reports a clear unsupported reason instead of failing silently', async () => {
+  const { bridge, calls } = harness('android', true, true, true, false);
+  assert.equal(bridge.isOfflineWakeWordSupported(), false);
+  assert.deepEqual(await bridge.getOfflineWakeWordStatus(), {
+    ...stopped,
+    message: 'Hey Badboy wake word requires Android 14 or newer.',
+  });
+  await assert.rejects(bridge.startOfflineWakeWord(), /requires Android 14 or newer/);
+  assert.equal(calls.some((call) => call.method === 'start'), false);
+  assert.equal(calls.some((call) => call.method === 'ensureMicrophonePermission'), false);
 });
 
 test('native support, status, start defaults and explicit threshold are forwarded', async () => {
