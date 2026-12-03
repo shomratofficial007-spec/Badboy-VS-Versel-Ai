@@ -70,6 +70,7 @@ import { readVisibleScreenText, setFloatingAssistantStatus, showFloatingAssistan
 import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
 import {
   shouldAutoSubmitVoiceTranscript,
+  shouldAutoSpeakTextReply,
   shouldContinueVoiceConversation,
   shouldContinueVoiceSession,
   shouldSpeakAssistantReply,
@@ -285,6 +286,27 @@ export default function ChatScreen() {
         onError: () => resolve(),
       }, settings.voiceIdentifier);
       if (!started) resolve();
+    });
+  }, [selectedLang, settings.voiceIdentifier, settings.voiceOutputEnabled]);
+
+  const speakReplyMessage = useCallback(async (messageId: string, text: string) => {
+    if (!settings.voiceOutputEnabled || !text.trim()) return;
+    await new Promise<void>((resolve) => {
+      setSpeakingMessageId(messageId);
+      const started = speak(text, selectedLang, {
+        onDone: () => {
+          setSpeakingMessageId(null);
+          resolve();
+        },
+        onError: () => {
+          setSpeakingMessageId(null);
+          resolve();
+        },
+      }, settings.voiceIdentifier);
+      if (!started) {
+        setSpeakingMessageId(null);
+        resolve();
+      }
     });
   }, [selectedLang, settings.voiceIdentifier, settings.voiceOutputEnabled]);
 
@@ -795,12 +817,19 @@ export default function ChatScreen() {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
         if (activeMode && !voiceTurnFinalizingRef.current && shouldContinueVoiceSession(activeMode, settings.autoSubmitVoice)) await startVoiceCapture(activeMode);
-      } else if (suppressAutoSpeakForNextReplyRef.current) {
+      } else {
+        const autoSpeak = shouldAutoSpeakTextReply(
+          settings.autoSpeakReplies,
+          settings.voiceOutputEnabled,
+          voiceSessionActiveRef.current,
+          suppressAutoSpeakForNextReplyRef.current,
+        );
         suppressAutoSpeakForNextReplyRef.current = false;
+        if (autoSpeak) await speakReplyMessage(answer.id, answer.content);
       }
     }
     return true;
-  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, startVoiceCapture]);
+  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakReplyMessage, speakVoiceReply, startVoiceCapture]);
 
   sendMessageRef.current = sendMessage;
 

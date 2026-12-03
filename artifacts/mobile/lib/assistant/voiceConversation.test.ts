@@ -5,6 +5,7 @@ import {
   shouldContinueVoiceConversation,
   shouldContinueVoiceSession,
   shouldSpeakAssistantReply,
+  shouldAutoSpeakTextReply,
   shouldExpireWakeWordFollowup,
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
@@ -64,6 +65,14 @@ test('automatic TTS requires an active voice session and enabled Voice Output', 
   assert.equal(shouldSpeakAssistantReply(false, true), false);
   assert.equal(shouldSpeakAssistantReply(true, false), false);
   assert.equal(shouldSpeakAssistantReply(true, true), true);
+});
+
+test('text-chat auto-speak requires the setting and never overlaps a voice session or a stopped turn', () => {
+  assert.equal(shouldAutoSpeakTextReply(false, true, false, false), false);
+  assert.equal(shouldAutoSpeakTextReply(true, false, false, false), false);
+  assert.equal(shouldAutoSpeakTextReply(true, true, true, false), false);
+  assert.equal(shouldAutoSpeakTextReply(true, true, false, true), false);
+  assert.equal(shouldAutoSpeakTextReply(true, true, false, false), true);
 });
 
 

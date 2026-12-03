@@ -55,6 +55,22 @@ export function shouldSpeakAssistantReply(
   return voiceSessionActive && voiceOutputEnabled;
 }
 
+/**
+ * Text-chat auto-speak applies only outside a voice session, and a session stop
+ * suppresses the reply that was already in flight.
+ */
+export function shouldAutoSpeakTextReply(
+  autoSpeakReplies: boolean,
+  voiceOutputEnabled: boolean,
+  voiceSessionActive: boolean,
+  suppressAutoSpeak: boolean,
+): boolean {
+  return autoSpeakReplies &&
+    voiceOutputEnabled &&
+    !voiceSessionActive &&
+    !suppressAutoSpeak;
+}
+
 /** Only enabled wake-word auto-submit and explicit live sessions restart capture automatically. */
 export function shouldContinueVoiceSession(
   sessionMode: VoiceConversationMode,
