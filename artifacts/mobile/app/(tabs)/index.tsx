@@ -63,6 +63,7 @@ import { getActiveCustomSkillContext } from '@/lib/assistant/skillStorage';
 import { loadEnabledPluginIds } from '@/lib/assistant/pluginStorage';
 import { getDeveloperModeSkillContext } from '@/lib/assistant/developerModeSkill';
 import { createStreamChunkBuffer } from '@/lib/assistant/streamChunkBuffer';
+import { createSerialTaskQueue } from '@/lib/assistant/serialTaskQueue';
 import { createChatLatencyTracker } from '@/lib/assistant/chatLatencyMetrics';
 import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryContext';
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
@@ -194,7 +195,7 @@ export default function ChatScreen() {
   const wakeFollowupTokenRef = useRef(0);
   const wakeResumePromiseRef = useRef<Promise<void> | null>(null);
   const wakeWordAllowedRef = useRef(false);
-  const wakePermissionCheckInFlightRef = useRef(false);
+  const wakeStartQueueRef = useRef(createSerialTaskQueue());
   const microphonePermissionDeniedRef = useRef(false);
 
   useEffect(() => {
@@ -1163,6 +1164,8 @@ export default function ChatScreen() {
       return;
     }
     let active = true;
+    let wakeStartQueued = false;
+    const wakeStartQueue = wakeStartQueueRef.current;
     wakeWordAllowedRef.current = true;
     setWakeWordReady(false);
     const subscription = subscribeToWakeWord(() => {
@@ -1198,38 +1201,41 @@ export default function ChatScreen() {
         setWakeWordReady(false);
       }
     });
-    const startWakeWordIfPermitted = async () => {
-      if (wakePermissionCheckInFlightRef.current) return;
-      wakePermissionCheckInFlightRef.current = true;
-      try {
-        const permissionGranted = await ensureVoiceMicrophonePermission();
-        if (!active) return;
-        if (!permissionGranted) {
+    const startWakeWordIfPermitted = (): Promise<void> => {
+      if (wakeStartQueued) return Promise.resolve();
+      wakeStartQueued = true;
+      return wakeStartQueue.enqueue(async () => {
+        try {
+          if (!active) return;
+          const permissionGranted = await ensureVoiceMicrophonePermission();
+          if (!active) return;
+          if (!permissionGranted) {
+            wakeWordAllowedRef.current = false;
+            setWakeWordReady(false);
+            return;
+          }
+          const status = await startOfflineWakeWord();
+          if (!active) {
+            await stopOfflineWakeWord().catch(() => undefined);
+            return;
+          }
+          if (status.state === 'listening') setWakeWordReady(true);
+          if (status.state === 'starting' || status.state === 'stopped') setWakeWordReady(false);
+          if (status.state === 'error') {
+            wakeWordAllowedRef.current = false;
+            setWakeWordReady(false);
+            setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
+          }
+        } catch (cause) {
+          // A stale effect must not clear the newer effect's wake-word state.
+          if (!active) return;
           wakeWordAllowedRef.current = false;
-          setWakeWordReady(false);
-          return;
-        }
-        const status = await startOfflineWakeWord();
-        if (!active) {
-          await stopOfflineWakeWord().catch(() => undefined);
-          return;
-        }
-        if (status.state === 'listening') setWakeWordReady(true);
-        if (status.state === 'starting' || status.state === 'stopped') setWakeWordReady(false);
-        if (status.state === 'error') {
-          wakeWordAllowedRef.current = false;
-          setWakeWordReady(false);
-          setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
-        }
-      } catch (cause) {
-        wakeWordAllowedRef.current = false;
-        if (active) {
           setWakeWordReady(false);
           setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
+        } finally {
+          wakeStartQueued = false;
         }
-      } finally {
-        wakePermissionCheckInFlightRef.current = false;
-      }
+      });
     };
     void startWakeWordIfPermitted();
     const appStateSubscription = AppState.addEventListener('change', (state) => {
@@ -1239,8 +1245,7 @@ export default function ChatScreen() {
         voiceSessionModeRef.current !== null ||
         voiceSessionActiveRef.current ||
         wakeHandoffRef.current ||
-        wakeResumePromiseRef.current ||
-        wakePermissionCheckInFlightRef.current
+        wakeResumePromiseRef.current
       ) return;
       // Re-check runtime permissions and restore standby capture after Android Settings/app resume.
       wakeWordAllowedRef.current = true;
@@ -1252,7 +1257,9 @@ export default function ChatScreen() {
       appStateSubscription.remove();
       subscription.remove();
       statusSubscription.remove();
-      void stopOfflineWakeWord().catch(() => undefined);
+      // Queue the stop after any in-flight start so this cleanup cannot cancel
+      // the next effect's start attempt.
+      void wakeStartQueue.enqueue(() => stopOfflineWakeWord());
     };
   }, [ensureVoiceMicrophonePermission, settings.floatingAssistantEnabled, settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
 
