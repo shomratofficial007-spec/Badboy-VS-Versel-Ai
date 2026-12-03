@@ -4,8 +4,20 @@
  * short-lived, single-use approval issued after an explicit Owner confirmation.
  */
 import { consumeIntegrationApproval, issueIntegrationApproval, type ApprovalDatabase, type IntegrationProvider } from "./integrationApprovals.ts";
-export interface IntegrationEnv {
+import { omniSearch, type OmniSearchEnv, type OmniSearchType } from "./omniSearch.ts";
+import {
+  asRecord,
+  fetchWithTimeout,
+  ProviderResponseError,
+  ProviderTimeoutError,
+  readJsonResponse,
+  REQUEST_TIMEOUT_MS,
+} from "./providerHttp.ts";
+export interface IntegrationEnv extends OmniSearchEnv {
   TAVILY_API_KEY?: string;
+  SERPER_API_KEY?: string;
+  NETLAS_API_KEY?: string;
+  BREACH_DIRECTORY_API_KEY?: string;
   HOME_ASSISTANT_URL?: string;
   HOME_ASSISTANT_TOKEN?: string;
   SLACK_BOT_TOKEN?: string;
@@ -16,7 +28,6 @@ export interface IntegrationEnv {
 
 type Fetcher = typeof fetch;
 const MAX_BODY_BYTES = 8 * 1024;
-const REQUEST_TIMEOUT_MS = 10_000;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -60,19 +71,18 @@ function configuredUrl(value: string | undefined): URL | null {
   } catch { return null; }
 }
 
-async function fetchWithTimeout(fetcher: Fetcher, input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    return await fetcher(input, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
 export function getIntegrationStatus(env: IntegrationEnv) {
   return {
     research: { configured: Boolean(env.TAVILY_API_KEY?.trim()), mode: "read_only" },
+    omniSearch: {
+      configured: true,
+      tavilyConfigured: Boolean(env.TAVILY_API_KEY?.trim()),
+      serperConfigured: Boolean(env.SERPER_API_KEY?.trim()),
+      netlasConfigured: Boolean(env.NETLAS_API_KEY?.trim()),
+      breachDirectoryConfigured: Boolean(env.BREACH_DIRECTORY_API_KEY?.trim()),
+      freeOsintAvailable: true,
+      mode: "read_only",
+    },
     homeAssistant: {
       configured: Boolean(configuredUrl(env.HOME_ASSISTANT_URL) && env.HOME_ASSISTANT_TOKEN?.trim()),
       mode: "read_write_with_owner_approval",
@@ -93,6 +103,7 @@ export async function handleIntegrationRequest(
   fetcher: Fetcher = fetch,
   ownerId = "",
   approvalDb?: ApprovalDatabase,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
   if (pathname === "/api/integrations/status" && request.method === "GET") {
     return json({ integrations: getIntegrationStatus(env) });
@@ -118,13 +129,12 @@ export async function handleIntegrationRequest(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ api_key: apiKey, query: body.query.trim(), search_depth: "basic", max_results: maxResults, include_answer: true }),
-      });
+      }, "Tavily", timeoutMs);
       if (!response.ok) return json({ code: "RESEARCH_PROVIDER_ERROR", error: "Web research provider returned an error.", providerStatus: response.status }, 502);
-      const payload = await response.json() as {
-        answer?: unknown;
-        results?: Array<{ title?: unknown; url?: unknown; content?: unknown; score?: unknown }>;
-      };
-      const results = (Array.isArray(payload.results) ? payload.results : []).flatMap((item) => {
+      const payload = asRecord(await readJsonResponse(response, "Tavily"));
+      const rawResults = Array.isArray(payload.results) ? payload.results : [];
+      const results = rawResults.flatMap((entry) => {
+        const item = asRecord(entry);
         if (typeof item.url !== "string" || typeof item.title !== "string") return [];
         try {
           const url = new URL(item.url);
@@ -144,9 +154,35 @@ export async function handleIntegrationRequest(
         sourceCount: results.length,
         retrievedAt: new Date().toISOString(),
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof ProviderTimeoutError) {
+        return json({ code: "RESEARCH_TIMEOUT", error: "Web research provider did not respond in time." }, 504);
+      }
+      if (error instanceof ProviderResponseError) {
+        return json({ code: "RESEARCH_INVALID_RESPONSE", error: "Web research provider returned an unreadable response." }, 502);
+      }
       return json({ code: "RESEARCH_UNAVAILABLE", error: "Web research request timed out or could not reach the provider." }, 502);
     }
+  }
+
+  if (pathname === "/api/research/omni" && request.method === "POST") {
+    const body = await readJson(request);
+    if (body instanceof Response) return body;
+    if (Object.keys(body).some((key) => key !== "query" && key !== "type")) {
+      return json({ code: "INVALID_OMNI_REQUEST", error: "Unsupported omniSearch request fields." }, 400);
+    }
+    if (typeof body.query !== "string" || !body.query.trim() || body.query.length > 500) {
+      return json({ code: "INVALID_OMNI_QUERY", error: "query must contain 1–500 characters." }, 400);
+    }
+    const rawType = body.type === undefined ? "auto" : body.type;
+    if (typeof rawType !== "string" || !["auto", "web", "ip", "domain", "email"].includes(rawType)) {
+      return json({ code: "INVALID_OMNI_TYPE", error: "type must be one of auto, web, ip, domain, or email." }, 400);
+    }
+    const result = await omniSearch(body.query.trim(), rawType as OmniSearchType, env, fetcher, { timeoutMs });
+    if (result.ok) return json(result, 200);
+    const code = result.error.code;
+    const status = code.endsWith("_NOT_CONFIGURED") ? 503 : code.startsWith("INVALID_") ? 400 : code.includes("TIMEOUT") ? 504 : 502;
+    return json({ ...result, code, error: result.error.message }, status);
   }
 
   if (pathname === "/api/integrations/home-assistant/states" && request.method === "GET") {

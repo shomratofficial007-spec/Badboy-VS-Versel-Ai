@@ -179,6 +179,22 @@ const TOOL_DEFINITIONS = [
   {
     type: 'function',
     function: {
+      name: 'omni_search',
+      description: 'All-in-One Web Search and OSINT tool. Auto-detects or accepts type (auto, web, ip, domain, email) for live web info, IP ports/vulns, domain subdomains & threat intel, or email leak checks.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', minLength: 1, maxLength: 500 },
+          type: { type: 'string', enum: ['auto', 'web', 'ip', 'domain', 'email'] },
+        },
+        required: ['query'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'home_assistant_states',
       description: 'Read configured Home Assistant entity states. Read-only; no device control.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
@@ -212,6 +228,7 @@ const TOOL_DEFINITIONS = [
 
 const TOOL_PLUGIN_MAP: Record<string, string> = {
   web_research: 'web-research',
+  omni_search: 'web-research',
   home_assistant_states: 'home-assistant',
   slack_history: 'slack-history',
   discord_history: 'discord-history',

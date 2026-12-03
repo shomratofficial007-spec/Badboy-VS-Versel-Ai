@@ -1068,3 +1068,85 @@ test('getHomeAssistantStates surfaces backend errors and malformed state lists',
   fetchHandler = async () => jsonResponse({ states: null });
   await assert.rejects(getHomeAssistantStates(), /invalid state list/);
 });
+
+test('isToolIntentMessage activates tool mode for OSINT, IP, domain, and email leak queries while keeping plain chat single-pass', async () => {
+  const { isToolIntentMessage, searchOmni } = await apiPromise;
+  assert.equal(isToolIntentMessage('হ্যালো কেমন আছো?'), false);
+  assert.equal(isToolIntentMessage('check 8.8.8.8!'), true);
+  assert.equal(isToolIntentMessage('is (alice@example.com) leaked?'), true);
+  assert.equal(isToolIntentMessage('example.com এর domain info ও subdomain দেখাও'), true);
+  assert.equal(isToolIntentMessage('calculate 10.5 * 3'), true);
+
+  let sentUrl = '';
+  let sentBody: unknown;
+  fetchHandler = async (input, init) => {
+    sentUrl = String(input);
+    assert.equal(authFrom(init), 'Bearer owner-token-test');
+    sentBody = JSON.parse(String(init.body));
+    return jsonResponse({ ok: true, detectedType: 'ip', data: { ip: '8.8.8.8', ports: [53, 443] } });
+  };
+  const result = await searchOmni('8.8.8.8', 'auto');
+  assert.equal(sentUrl, 'https://worker.example/api/research/omni');
+  assert.deepEqual(sentBody, { query: '8.8.8.8', type: 'auto' });
+  assert.equal(result.ok, true);
+
+  await assert.rejects(searchOmni('   '), /query is required/);
+  fetchHandler = async () => jsonResponse({ error: 'string failure' }, 502);
+  await assert.rejects(searchOmni('8.8.8.8'), /string failure/);
+  fetchHandler = async () => jsonResponse({ error: { message: 'nested failure' } }, 503);
+  await assert.rejects(searchOmni('8.8.8.8'), /nested failure/);
+  fetchHandler = async () => jsonResponse({}, 500);
+  await assert.rejects(searchOmni('8.8.8.8'), /HTTP 500/);
+});
+
+test('local agent workflow executes omni_search through /research/omni and rejects invalid arguments', async () => {
+  const { streamAgenticReply } = await apiPromise;
+  let omniCalls = 0;
+  let round = 0;
+  const toolOutputs: string[] = [];
+  fetchHandler = async (input, init) => {
+    const url = String(input);
+    if (url === 'https://worker.example/api/research/omni') {
+      omniCalls += 1;
+      const body = JSON.parse(String(init.body));
+      assert.equal(body.query, '8.8.8.8');
+      assert.equal(body.type, 'ip');
+      return jsonResponse({ ok: true, detectedType: 'ip', data: { ip: '8.8.8.8', ports: [53, 443] } });
+    }
+    const body = JSON.parse(String(init.body));
+    if (body.stream) return streamResponse(['data: {"choices":[{"delta":{"content":"8.8.8.8 ports: 53, 443"}}]}\n\n', 'data: [DONE]\n\n']);
+    round += 1;
+    if (round === 1) {
+      return jsonResponse({ choices: [{ message: { content: '', tool_calls: [{ id: 'omni-invalid', type: 'function', function: { name: 'omni_search', arguments: JSON.stringify({ query: '8.8.8.8', type: 'bad' }) } }] } }] });
+    }
+    if (round === 2) {
+      return jsonResponse({ choices: [{ message: { content: '', tool_calls: [{ id: 'omni-valid', type: 'function', function: { name: 'omni_search', arguments: JSON.stringify({ query: '8.8.8.8', type: 'ip' }) } }] } }] });
+    }
+    for (const item of body.messages) {
+      if (item.role === 'tool') toolOutputs.push(String(item.content));
+    }
+    return jsonResponse({ choices: [{ message: { content: '8.8.8.8 uses ports 53 and 443.' } }] });
+  };
+  const chunks: string[] = [];
+  await streamAgenticReply(
+    'check 8.8.8.8',
+    {
+      localOmniRouteEnabled: true,
+      localOmniRouteBaseUrl: 'http://127.0.0.1:8765/v1',
+      localOmniRouteModel: 'qwen-local',
+      localOmniRouteFallbackEnabled: false,
+      personality: 'helpful',
+      voiceLanguage: 'en-US',
+      developerMode: false,
+    } as any,
+    [],
+    (chunk) => chunks.push(chunk),
+    '',
+    '',
+    ['web-research'],
+  );
+  assert.equal(omniCalls, 1);
+  assert.ok(toolOutputs.some((entry) => entry.includes('omni_search type must be')));
+  assert.ok(toolOutputs.some((entry) => entry.includes('"ports":[53,443]')));
+  assert.deepEqual(chunks, ['8.8.8.8 ports: 53, 443']);
+});

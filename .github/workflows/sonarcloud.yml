@@ -78,6 +78,7 @@ jobs:
           functions/api/attachments.test.ts
           functions/api/agentMemory.test.ts
           functions/api/integrationHub.test.ts
+          functions/api/omniSearch.test.ts
           functions/api/upstreamAbort.test.ts
           functions/api/openrouterModels.test.ts
           &&
