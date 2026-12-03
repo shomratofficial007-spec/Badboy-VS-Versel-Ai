@@ -179,7 +179,8 @@ test("omniSearch queries crt.sh and AlienVault OTX for domains with Netlas fallb
 
   const netlasDomainFetch: typeof fetch = async (input, init) => {
     const url = String(input);
-    if (url.includes("crt.sh") || url.includes("otx.alienvault.com")) {
+    const { hostname } = new URL(url);
+    if (hostname === "crt.sh" || hostname === "otx.alienvault.com") {
       return new Response("Unavailable", { status: 503 });
     }
     assert.equal(url, "https://app.netlas.io/api/host/example.com/");
@@ -233,4 +234,101 @@ test("omniSearch checks BreachDirectory for email leaks without exposing plainte
       hasHash: true,
     }]);
   }
+});
+
+test("omniSearch handles invalid types, missing web keys, Serper knowledgeGraph fallback, and provider outages", async () => {
+  const badType = await omniSearch("hello", "unknown" as "auto");
+  assert.equal(badType.ok, false);
+  if (!badType.ok) assert.equal(badType.error.code, "INVALID_OMNI_TYPE");
+
+  const emptyQuery = await omniSearch("   ", "auto");
+  assert.equal(emptyQuery.ok, false);
+  if (!emptyQuery.ok) assert.equal(emptyQuery.error.code, "INVALID_OMNI_QUERY");
+
+  const noWebKeys = await omniSearch("latest tech news", "web", {});
+  assert.equal(noWebKeys.ok, false);
+  if (!noWebKeys.ok) assert.equal(noWebKeys.error.code, "WEB_SEARCH_NOT_CONFIGURED");
+
+  const serperKnowledgeFetch: typeof fetch = async (input) => {
+    assert.equal(String(input), "https://google.serper.dev/search");
+    return Response.json({
+      knowledgeGraph: { description: "Cloudflare Workers runs serverless JS." },
+      organic: [{ title: "CF", link: "https://cloudflare.com/", snippet: "Edge compute" }],
+    });
+  };
+  const serperOnly = await omniSearch("what is cloudflare workers", "auto", { SERPER_API_KEY: "s-key" }, serperKnowledgeFetch);
+  assert.equal(serperOnly.ok, true);
+  if (serperOnly.ok && serperOnly.detectedType === "web") {
+    assert.equal(serperOnly.fallbackUsed, false);
+    assert.equal(serperOnly.data.answer, "Cloudflare Workers runs serverless JS.");
+  }
+
+  const failingWebFetch: typeof fetch = async () => new Response("error", { status: 500 });
+  const bothWebFailed = await omniSearch("query", "web", {
+    TAVILY_API_KEY: "t-key",
+    SERPER_API_KEY: "s-key",
+  }, failingWebFetch);
+  assert.equal(bothWebFailed.ok, false);
+  if (!bothWebFailed.ok) {
+    assert.equal(bothWebFailed.error.code, "WEB_SEARCH_FAILED");
+    assert.equal(bothWebFailed.fallbackUsed, true);
+  }
+});
+
+test("omniSearch covers IP 404/outage, partial domain OSINT, and BreachDirectory error branches", async () => {
+  const notFoundFetch: typeof fetch = async () => new Response("Not Found", { status: 404 });
+  const ipClean = await omniSearch("192.0.2.1", "ip", {}, notFoundFetch);
+  assert.equal(ipClean.ok, true);
+  if (ipClean.ok && ipClean.detectedType === "ip") {
+    assert.equal(ipClean.data.found, false);
+    assert.deepEqual(ipClean.data.ports, []);
+  }
+
+  const netlasOn404Fetch: typeof fetch = async (input) => {
+    const { hostname } = new URL(String(input));
+    if (hostname === "internetdb.shodan.io") return new Response("Not Found", { status: 404 });
+    return Response.json({ ports: [443], domains: ["host.example"], geo: { country: "DE" }, asn: { name: "AS123" } });
+  };
+  const ipNetlas = await omniSearch("192.0.2.2", "ip", { NETLAS_API_KEY: "n-key" }, netlasOn404Fetch);
+  assert.equal(ipNetlas.ok, true);
+  if (ipNetlas.ok && ipNetlas.detectedType === "ip") {
+    assert.equal(ipNetlas.fallbackUsed, true);
+    assert.equal(ipNetlas.data.netlas?.country, "DE");
+    assert.equal(ipNetlas.data.netlas?.organization, "AS123");
+  }
+
+  const ipOutageFetch: typeof fetch = async () => { throw new Error("network down"); };
+  const ipOutage = await omniSearch("8.8.4.4", "ip", { NETLAS_API_KEY: "n-key" }, ipOutageFetch);
+  assert.equal(ipOutage.ok, false);
+  if (!ipOutage.ok) assert.equal(ipOutage.error.code, "IP_OSINT_UNAVAILABLE");
+
+  const partialDomainFetch: typeof fetch = async (input) => {
+    const { hostname } = new URL(String(input));
+    if (hostname === "crt.sh") return Response.json({ unexpected: true });
+    return Response.json({
+      pulse_info: {
+        count: 1,
+        pulses: [{ id: "p1", name: "Pulse", malware_families: [{ display_name: "AgentTesla" }] }],
+      },
+    });
+  };
+  const partialDomain = await omniSearch("example.org", "domain", {}, partialDomainFetch);
+  assert.equal(partialDomain.ok, true);
+  if (partialDomain.ok && partialDomain.detectedType === "domain") {
+    assert.deepEqual(partialDomain.sourcesUsed, ["alienvault_otx"]);
+    assert.equal(partialDomain.data.threatIntel?.pulses[0].malwareFamilies[0], "AgentTesla");
+  }
+
+  const allDomainFailFetch: typeof fetch = async () => new Response("bad", { status: 503 });
+  const domainOutage = await omniSearch("example.org", "domain", { NETLAS_API_KEY: "n-key" }, allDomainFailFetch);
+  assert.equal(domainOutage.ok, false);
+  if (!domainOutage.ok) assert.equal(domainOutage.error.code, "DOMAIN_OSINT_UNAVAILABLE");
+
+  const leakHttpErr = await omniSearch("a@example.com", "email", { BREACH_DIRECTORY_API_KEY: "b-key" }, async () => new Response("err", { status: 502 }));
+  assert.equal(leakHttpErr.ok, false);
+  if (!leakHttpErr.ok) assert.equal(leakHttpErr.error.code, "LEAK_CHECK_PROVIDER_ERROR");
+
+  const leakNetErr = await omniSearch("a@example.com", "email", { BREACH_DIRECTORY_API_KEY: "b-key" }, async () => { throw new Error("timeout"); });
+  assert.equal(leakNetErr.ok, false);
+  if (!leakNetErr.ok) assert.equal(leakNetErr.error.code, "LEAK_CHECK_UNAVAILABLE");
 });

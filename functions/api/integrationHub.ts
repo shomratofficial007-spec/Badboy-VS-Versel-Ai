@@ -76,7 +76,7 @@ async function fetchWithTimeout(fetcher: Fetcher, input: RequestInfo | URL, init
 
 export function getIntegrationStatus(env: IntegrationEnv) {
   return {
-    research: { configured: Boolean(env.TAVILY_API_KEY?.trim() || env.SERPER_API_KEY?.trim()), mode: "read_only" },
+    research: { configured: Boolean(env.TAVILY_API_KEY?.trim()), mode: "read_only" },
     omniSearch: {
       configured: true,
       tavilyConfigured: Boolean(env.TAVILY_API_KEY?.trim()),

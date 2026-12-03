@@ -601,12 +601,38 @@ const TOOL_INTENT_PHRASES = [
   'আইপি', 'ডোমেইন', 'সাবডোমেইন', 'লিক', 'ব্রিচ', 'পোর্ট',
 ] as const;
 
+function trimTokenPunctuation(token: string): string {
+  const punctuation = '.,?!:;()[]{}<>"\'';
+  let start = 0;
+  let end = token.length;
+  while (start < end && punctuation.includes(token[start])) start += 1;
+  while (end > start && punctuation.includes(token[end - 1])) end -= 1;
+  return token.slice(start, end);
+}
+
+function isIpv4Token(token: string): boolean {
+  if (token.length < 7 || token.length > 15) return false;
+  const parts = token.split('.');
+  return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
+function isEmailToken(token: string): boolean {
+  if (token.length < 5 || token.length > 254) return false;
+  const atIndex = token.indexOf('@');
+  if (atIndex <= 0 || atIndex !== token.lastIndexOf('@')) return false;
+  const domain = token.slice(atIndex + 1);
+  const dotIndex = domain.lastIndexOf('.');
+  return dotIndex > 0 && dotIndex < domain.length - 1 && !domain.includes('..');
+}
+
 export function isToolIntentMessage(message: string): boolean {
   const normalized = message.toLocaleLowerCase();
-  return TOOL_INTENT_PHRASES.some((phrase) => normalized.includes(phrase)) ||
-    /\d+(?:\.\d+)?\s*[+*/%-]\s*\d+(?:\.\d+)?/.test(message) ||
-    /\b(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}\b/.test(message) ||
-    /[^\s@]+@[^\s@.]+\.[^\s@.]+/.test(message);
+  if (TOOL_INTENT_PHRASES.some((phrase) => normalized.includes(phrase))) return true;
+  if (/\d\s*[+*/%-]\s*\d/.test(message)) return true;
+  return message.split(/\s+/).some((rawToken) => {
+    const token = trimTokenPunctuation(rawToken);
+    return isIpv4Token(token) || isEmailToken(token);
+  });
 }
 
 export async function streamAgenticReply(

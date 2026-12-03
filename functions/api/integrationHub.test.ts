@@ -291,4 +291,49 @@ test("omniSearch endpoint validates payloads and routes IP OSINT without leaking
   assert.equal(body.ok, true);
   assert.equal(body.detectedType, "ip");
   assert.deepEqual(body.data.ports, [53, 443]);
+
+  const unsupportedFields = await handleIntegrationRequest(
+    new Request("https://badboy.test/api/research/omni", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "8.8.8.8", extra: true }),
+    }),
+    "/api/research/omni",
+    {},
+  );
+  assert.equal(unsupportedFields.status, 400);
+
+  const emptyQuery = await handleIntegrationRequest(
+    new Request("https://badboy.test/api/research/omni", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "   " }),
+    }),
+    "/api/research/omni",
+    {},
+  );
+  assert.equal(emptyQuery.status, 400);
+
+  const notConfigured = await handleIntegrationRequest(
+    new Request("https://badboy.test/api/research/omni", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "user@example.com" }),
+    }),
+    "/api/research/omni",
+    {},
+  );
+  assert.equal(notConfigured.status, 503);
+
+  const upstreamFailed = await handleIntegrationRequest(
+    new Request("https://badboy.test/api/research/omni", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "latest news" }),
+    }),
+    "/api/research/omni",
+    { TAVILY_API_KEY: "secret-tavily" },
+    async () => new Response("err", { status: 502 }),
+  );
+  assert.equal(upstreamFailed.status, 502);
 });

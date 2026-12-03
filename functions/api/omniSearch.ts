@@ -609,7 +609,7 @@ async function queryCrtShSubdomains(domain: string, fetcher: Fetcher): Promise<{
     }
   }
   return {
-    subdomains: Array.from(uniqueSubdomains).sort().slice(0, MAX_SUBDOMAINS),
+    subdomains: Array.from(uniqueSubdomains).sort((a, b) => a.localeCompare(b)).slice(0, MAX_SUBDOMAINS),
     totalCertificates: payload.length,
   };
 }

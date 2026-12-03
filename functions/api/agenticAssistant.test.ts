@@ -813,6 +813,32 @@ test("agentic executor can invoke omni_search for OSINT/web fallback and respect
     assert.equal(disabled.status, 200);
     await disabled.text();
     assert.equal(disabledSawOmni, false);
+
+    let invalidToolResult = "";
+    let step = 0;
+    globalThis.fetch = async (_input, init) => {
+      const payload = JSON.parse(String(init?.body)) as {
+        stream: boolean;
+        messages: Array<{ role: string; content: unknown }>;
+      };
+      if (payload.stream) return finalStream();
+      step += 1;
+      if (step === 1) {
+        return completion("", [{
+          id: "omni-bad",
+          function: { name: "omni_search", arguments: JSON.stringify({ query: "8.8.8.8", type: "invalid" }) },
+        }]);
+      }
+      invalidToolResult = String(payload.messages.find((item) => item.role === "tool")?.content ?? "");
+      return completion("Handled invalid omni_search args.");
+    };
+    const invalidArgsRes = await handleAgenticAssistantRequest(
+      agentRequest({ message: "check 8.8.8.8", mode: "tools" }),
+      { OPENROUTER_API_KEY: "server-openrouter-key" },
+    );
+    assert.equal(invalidArgsRes.status, 200);
+    await invalidArgsRes.text();
+    assert.match(invalidToolResult, /omni_search requires a query/);
   } finally {
     globalThis.fetch = originalFetch;
   }
