@@ -6,6 +6,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   BackHandler,
   Alert,
   Animated,
@@ -62,6 +63,8 @@ import { getActiveCustomSkillContext } from '@/lib/assistant/skillStorage';
 import { loadEnabledPluginIds } from '@/lib/assistant/pluginStorage';
 import { getDeveloperModeSkillContext } from '@/lib/assistant/developerModeSkill';
 import { createStreamChunkBuffer } from '@/lib/assistant/streamChunkBuffer';
+import { createWakeWordLifecycle } from '@/lib/assistant/wakeWordLifecycle';
+import { runWakeWordRetry } from '@/lib/assistant/wakeWordRetry';
 import { createChatLatencyTracker } from '@/lib/assistant/chatLatencyMetrics';
 import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryContext';
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
@@ -69,6 +72,7 @@ import { readVisibleScreenText, setFloatingAssistantStatus, showFloatingAssistan
 import { normalizeVisibleScreenText } from '@/lib/assistant/screenContextCore';
 import {
   shouldAutoSubmitVoiceTranscript,
+  shouldAutoSpeakTextReply,
   shouldContinueVoiceConversation,
   shouldContinueVoiceSession,
   shouldSpeakAssistantReply,
@@ -76,7 +80,9 @@ import {
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
+  getVoiceStandbyNotificationText,
   isVoiceTranscriptEligibleForAutoSubmit,
+  resolveVoiceSubmission,
 } from '@/lib/assistant/voiceConversation';
 
 const VOICE_RECORDING_OPTIONS = {
@@ -137,6 +143,7 @@ export default function ChatScreen() {
   const [transcribing, setTranscribing] = useState(false);
   const [voiceSessionMode, setVoiceSessionMode] = useState<'wake' | 'manual' | 'live' | null>(null);
   const [voiceStandbyOffline, setVoiceStandbyOffline] = useState(false);
+  const [wakeWordReady, setWakeWordReady] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState('');
   const keyboardVisibleRef = useRef(false);
 
@@ -189,8 +196,16 @@ export default function ChatScreen() {
   const wakeFollowupTokenRef = useRef(0);
   const wakeResumePromiseRef = useRef<Promise<void> | null>(null);
   const wakeWordAllowedRef = useRef(false);
+  const wakeWordLifecycleRef = useRef<ReturnType<typeof createWakeWordLifecycle> | null>(null);
   const microphonePermissionDeniedRef = useRef(false);
-  wakeWordAllowedRef.current = Platform.OS === 'android' && settings.voiceProcessingConsent && settings.wakeWordEnabled && settings.voiceInputEnabled;
+  // One FIFO queue owns every native wake-word start/stop. Effect generations
+  // ensure a cleanup or permission rejection cannot mutate newer work.
+  const wakeWordLifecycle = wakeWordLifecycleRef.current ?? createWakeWordLifecycle({
+    start: startOfflineWakeWord,
+    stop: stopOfflineWakeWord,
+    isVoiceSessionActive: () => voiceSessionModeRef.current !== null,
+  });
+  if (wakeWordLifecycleRef.current === null) wakeWordLifecycleRef.current = wakeWordLifecycle;
 
   useEffect(() => {
     const incoming = Array.isArray(routeParams.screen_context) ? routeParams.screen_context[0] : routeParams.screen_context;
@@ -284,10 +299,32 @@ export default function ChatScreen() {
     });
   }, [selectedLang, settings.voiceIdentifier, settings.voiceOutputEnabled]);
 
+  const speakReplyMessage = useCallback(async (messageId: string, text: string) => {
+    if (!settings.voiceOutputEnabled || !text.trim()) return;
+    await new Promise<void>((resolve) => {
+      setSpeakingMessageId(messageId);
+      const started = speak(text, selectedLang, {
+        onDone: () => {
+          setSpeakingMessageId(null);
+          resolve();
+        },
+        onError: () => {
+          setSpeakingMessageId(null);
+          resolve();
+        },
+      }, settings.voiceIdentifier);
+      if (!started) {
+        setSpeakingMessageId(null);
+        resolve();
+      }
+    });
+  }, [selectedLang, settings.voiceIdentifier, settings.voiceOutputEnabled]);
+
   const resumeWakeWord = useCallback(async () => {
     if (!voiceSessionActiveRef.current || voiceSessionModeRef.current !== null) return;
     if (microphonePermissionDeniedRef.current) {
       voiceSessionActiveRef.current = false;
+      setWakeWordReady(false);
       return;
     }
     // Recording completion and sendMessage can both request a resume. Share one
@@ -297,54 +334,60 @@ export default function ChatScreen() {
       return;
     }
 
-    const resumeTask = (async () => {
+    // The whole retry loop is one queue task, so its native start/stop/status
+    // calls cannot interleave with an effect restart or cleanup stop.
+    // runWakeWordRetry re-checks this generation at every async boundary and
+    // releases a listener that opened after ownership was lost.
+    const resumeGeneration = wakeWordLifecycle.currentGeneration();
+    const resumeTask = wakeWordLifecycle.enqueue(async () => {
+      // An effect restart/settings change owns the newer generation; do not
+      // let this older resume sequence start a listener for it.
+      if (!wakeWordLifecycle.isCurrent(resumeGeneration)) return;
       if (!wakeWordAllowedRef.current) {
         voiceSessionActiveRef.current = false;
+        setWakeWordReady(false);
+        return;
+      }
+      if (voiceSessionModeRef.current !== null) return;
+
+      setWakeWordReady(false);
+      const outcome = await runWakeWordRetry({
+        start: startOfflineWakeWord,
+        stop: stopOfflineWakeWord,
+        getStatus: getOfflineWakeWordStatus,
+        sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+        isCurrent: () => wakeWordLifecycle.isCurrent(resumeGeneration),
+        isAllowed: () => wakeWordAllowedRef.current,
+        isVoiceSessionActive: () => voiceSessionModeRef.current !== null,
+      });
+
+      if (outcome.status === 'listening') {
+        voiceSessionActiveRef.current = false;
+        setWakeWordReady(true);
+        setWakeDetected(false);
+        return;
+      }
+      if (
+        outcome.status === 'stale' ||
+        (outcome.status === 'cancelled' && outcome.reason === 'voice-session')
+      ) {
+        // A newer effect or Voice Mode owns the microphone. Never overwrite
+        // its state or let this old retry continue.
+        return;
+      }
+      if (outcome.status === 'cancelled') {
+        voiceSessionActiveRef.current = false;
+        setWakeWordReady(false);
         return;
       }
 
-      let lastError = 'Hey Badboy পুনরায় চালু করা যায়নি।';
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        try {
-          let status = await startOfflineWakeWord();
-          // Native start() initially reports "starting". Do not treat that as
-          // success until AudioRecord/model initialization reports "listening".
-          for (let check = 0; check < 24; check += 1) {
-            if (!wakeWordAllowedRef.current) {
-              await stopOfflineWakeWord().catch(() => undefined);
-              voiceSessionActiveRef.current = false;
-              return;
-            }
-            if (status.state === 'listening') {
-              voiceSessionActiveRef.current = false;
-              setWakeDetected(false);
-              return;
-            }
-            if (status.state === 'error') {
-              lastError = status.message ?? lastError;
-              break;
-            }
-            await new Promise<void>((resolve) => setTimeout(resolve, 150));
-            status = await getOfflineWakeWordStatus();
-          }
-          if (status.state === 'error') lastError = status.message ?? lastError;
-          else lastError = 'Android-এর Hey Badboy listener চালু হতে সময় নিচ্ছে।';
-        } catch (cause) {
-          lastError = cause instanceof Error ? cause.message : lastError;
-        }
-
-        if (!wakeWordAllowedRef.current) {
-          await stopOfflineWakeWord().catch(() => undefined);
-          voiceSessionActiveRef.current = false;
-          return;
-        }
-        await stopOfflineWakeWord().catch(() => undefined);
-        if (attempt < 2) await new Promise<void>((resolve) => setTimeout(resolve, 400));
-      }
-
+      // permission-denied and failed both leave wake-word standby unavailable
+      // until the user fixes permission/settings or a new effect starts.
       voiceSessionActiveRef.current = false;
-      setError(lastError);
-    })();
+      wakeWordAllowedRef.current = false;
+      setWakeWordReady(false);
+      setError(outcome.message);
+    });
 
     wakeResumePromiseRef.current = resumeTask;
     try {
@@ -352,7 +395,7 @@ export default function ChatScreen() {
     } finally {
       if (wakeResumePromiseRef.current === resumeTask) wakeResumePromiseRef.current = null;
     }
-  }, []);
+  }, [wakeWordLifecycle]);
 
   const clearWakeFollowupTimer = useCallback(() => {
     wakeFollowupTokenRef.current += 1;
@@ -430,7 +473,8 @@ export default function ChatScreen() {
       if (mode !== 'wake') {
         // The offline wake listener owns an AudioRecord; stop it before the
         // conversation recorder opens so only one component owns the mic.
-        await stopOfflineWakeWord().catch(() => undefined);
+        // This stop shares the wake-word FIFO queue with every effect start.
+        await wakeWordLifecycle.enqueueStop().catch(() => undefined);
       }
       const permissionGranted = await ensureVoiceMicrophonePermission();
       if (!permissionGranted) throw new Error(getVoiceErrorMessage('permission_denied'));
@@ -463,13 +507,37 @@ export default function ChatScreen() {
             // sendMessage lifecycle starts a fresh live capture after the reply,
             // preventing overlapping recognizers and assistant-audio feedback.
             if (activeMode === 'live') stopDictationRef.current?.();
-            void sendMessageRef.current(cleanTranscript).then((sent) => {
-              if (sent) return;
+            void resolveVoiceSubmission(() => sendMessageRef.current(cleanTranscript)).then((result) => {
+              if (result.status === 'sent') return;
+              // sendMessage clears the composer before its network path; restore the
+              // transcript when it declines or fails so the user can retry/edit it.
               voiceTranscriptSubmittedRef.current = false;
+              setDraft((current) => current.trim() ? current : cleanTranscript);
+              if (result.status === 'failed') {
+                setError(
+                  result.error instanceof Error
+                    ? result.error.message
+                    : 'ভয়েস থেকে বার্তা পাঠানো যায়নি। আবার চেষ্টা করুন।',
+                );
+              }
               if (voiceSessionActiveRef.current) {
                 setVoiceSession(null);
                 voiceSessionActiveRef.current = true;
-                void resumeWakeWord();
+                void resumeWakeWord().catch((cause) => {
+                  setError(cause instanceof Error ? cause.message : 'Hey Badboy পুনরায় চালু করা যায়নি।');
+                });
+              }
+            }).catch((cause) => {
+              // Keep unexpected recovery/callback failures from becoming an unhandled rejection.
+              voiceTranscriptSubmittedRef.current = false;
+              setDraft((current) => current.trim() ? current : cleanTranscript);
+              setError(cause instanceof Error ? cause.message : 'ভয়েস বার্তা পাঠাতে সমস্যা হয়েছে।');
+              if (voiceSessionActiveRef.current) {
+                setVoiceSession(null);
+                voiceSessionActiveRef.current = true;
+                void resumeWakeWord().catch((resumeCause) => {
+                  setError(resumeCause instanceof Error ? resumeCause.message : 'Hey Badboy পুনরায় চালু করা যায়নি।');
+                });
               }
             });
           },
@@ -481,7 +549,9 @@ export default function ChatScreen() {
             if (voiceTranscriptSubmittedRef.current || !voiceSessionActiveRef.current) return;
             if (voiceSessionModeRef.current) setVoiceSession(null);
             voiceSessionActiveRef.current = true;
-            void resumeWakeWord();
+            void resumeWakeWord().catch((cause) => {
+              setError(cause instanceof Error ? cause.message : 'Hey Badboy পুনরায় চালু করা যায়নি।');
+            });
           },
         });
         return;
@@ -536,7 +606,7 @@ export default function ChatScreen() {
     } finally {
       voiceCaptureStartingRef.current = false;
     }
-  }, [audioRecorder, clearWakeFollowupTimer, ensureVoiceMicrophonePermission, resumeWakeWord, selectedLang, settings.autoSubmitVoice, setVoiceSession]);
+  }, [audioRecorder, clearWakeFollowupTimer, ensureVoiceMicrophonePermission, resumeWakeWord, selectedLang, settings.autoSubmitVoice, setVoiceSession, wakeWordLifecycle]);
 
   const pickChatAttachment = useCallback(async () => {
     if (attachmentBusy || (pendingAttachments?.length ?? 0) >= 4) return;
@@ -595,6 +665,12 @@ export default function ChatScreen() {
     if (!text && !(pendingAttachments?.length ?? 0)) return false;
     if (busy || attachmentBusy) {
       setError('AI আগের উত্তর শেষ করছে। একটু পরে আবার চেষ্টা করুন।');
+      return false;
+    }
+    // Reject unavailable network sends before clearing the composer or adding a
+    // user-message bubble; callers can then safely keep the transcript editable.
+    if (!settings.onlineAI && !awaitingSongName && !isGeneralMusicRequest(text)) {
+      setError('অফলাইন মোড চালু আছে। বার্তা AI-তে পাঠানো হচ্ছে না।');
       return false;
     }
     Keyboard.dismiss();
@@ -664,15 +740,6 @@ export default function ChatScreen() {
         await resumeWakeWord();
       }
       return true;
-    }
-
-    if (!settings.onlineAI) {
-      working = working.filter((message) => message.id !== answer.id);
-      setMessages(working);
-      setError('অফলাইন মোড চালু আছে। বার্তা AI-তে পাঠানো হচ্ছে না।');
-      setBusy(false);
-      await resumeWakeWord();
-      return false;
     }
 
     const attachmentsToSend = pendingAttachments ?? [];
@@ -756,12 +823,19 @@ export default function ChatScreen() {
         await speakVoiceReply(answer.content);
         const activeMode = voiceSessionModeRef.current;
         if (activeMode && !voiceTurnFinalizingRef.current && shouldContinueVoiceSession(activeMode, settings.autoSubmitVoice)) await startVoiceCapture(activeMode);
-      } else if (suppressAutoSpeakForNextReplyRef.current) {
+      } else {
+        const autoSpeak = shouldAutoSpeakTextReply(
+          settings.autoSpeakReplies,
+          settings.voiceOutputEnabled,
+          voiceSessionActiveRef.current,
+          suppressAutoSpeakForNextReplyRef.current,
+        );
         suppressAutoSpeakForNextReplyRef.current = false;
+        if (autoSpeak) await speakReplyMessage(answer.id, answer.content);
       }
     }
     return true;
-  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakVoiceReply, startVoiceCapture]);
+  }, [attachmentBusy, awaitingSongName, busy, messages, pendingAttachments, resumeWakeWord, selectedLang, setError, setMessages, settings, speakReplyMessage, speakVoiceReply, startVoiceCapture]);
 
   sendMessageRef.current = sendMessage;
 
@@ -1089,9 +1163,24 @@ export default function ChatScreen() {
   const toggleVoiceRef = useRef(toggleVoice);
   useEffect(() => { toggleVoiceRef.current = toggleVoice; }, [toggleVoice]);
   useEffect(() => {
-    if (Platform.OS !== 'android' || !settings.voiceProcessingConsent || !settings.wakeWordEnabled || !settings.voiceInputEnabled) return;
+    if (Platform.OS !== 'android') {
+      wakeWordAllowedRef.current = false;
+      setWakeWordReady(false);
+      return;
+    }
+    if (!settings.voiceProcessingConsent || !settings.wakeWordEnabled || !settings.voiceInputEnabled) {
+      wakeWordAllowedRef.current = false;
+      setWakeWordReady(false);
+      // Invalidate any start that is still waiting on a permission prompt and
+      // queue a stop behind it so a disabled setting cannot open the listener.
+      wakeWordLifecycle.invalidate();
+      void wakeWordLifecycle.enqueueStop().catch(() => undefined);
+      return;
+    }
+    const generation = wakeWordLifecycle.activate();
     let active = true;
     wakeWordAllowedRef.current = true;
+    setWakeWordReady(false);
     const subscription = subscribeToWakeWord(() => {
       if (!active || wakeHandoffRef.current) return;
       wakeHandoffRef.current = true;
@@ -1100,33 +1189,85 @@ export default function ChatScreen() {
       if (settings.floatingAssistantEnabled) {
         void showFloatingAssistant().catch(() => undefined);
       }
-      void stopOfflineWakeWord().finally(() => {
-        if (active) void toggleVoiceRef.current();
-        setTimeout(() => { wakeHandoffRef.current = false; }, 1800);
-      });
+      void wakeWordLifecycle.enqueueStop()
+        .then(() => active ? toggleVoiceRef.current() : undefined)
+        .catch((cause) => {
+          if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy থেকে Voice Mode চালু করা যায়নি।');
+        })
+        .finally(() => {
+          setTimeout(() => { wakeHandoffRef.current = false; }, 1800);
+        });
     });
     const statusSubscription = subscribeToWakeWordStatus((status) => {
-      if (!active || !wakeWordAllowedRef.current) return;
+      if (!active) return;
+      if (status.state === 'listening') {
+        setWakeWordReady(true);
+        return;
+      }
       if (status.state === 'error') {
+        wakeWordAllowedRef.current = false;
+        setWakeWordReady(false);
         setError(status.message ?? 'Hey Badboy-এর wake listener বন্ধ হয়ে গেছে।');
+        return;
+      }
+      if (status.state === 'stopped' && voiceSessionModeRef.current === null && !wakeHandoffRef.current) {
+        setWakeWordReady(false);
       }
     });
-    void ensureVoiceMicrophonePermission().then((permissionGranted) => {
-      if (!active || !permissionGranted) return;
-      return startOfflineWakeWord().then((status) => {
-        if (status.state === 'error') setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
-      });
-    }).catch((cause) => {
-      if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
+    const startWakeWordIfPermitted = (): Promise<void> => {
+      return wakeWordLifecycle.start(generation, ensureVoiceMicrophonePermission)
+        .then((outcome) => {
+          if (!active) return;
+          if (outcome.status === 'skipped') {
+            if (outcome.reason === 'permission-denied') {
+              wakeWordAllowedRef.current = false;
+              setWakeWordReady(false);
+            }
+            return;
+          }
+          const status = outcome.value;
+          if (status.state === 'listening') setWakeWordReady(true);
+          if (status.state === 'starting' || status.state === 'stopped') setWakeWordReady(false);
+          if (status.state === 'error') {
+            wakeWordAllowedRef.current = false;
+            setWakeWordReady(false);
+            setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
+          }
+        })
+        .catch((cause) => {
+          // A stale effect's rejection is filtered by the lifecycle generation;
+          // never let it clear the newer effect's wake-word state.
+          if (!active || !wakeWordLifecycle.isCurrent(generation)) return;
+          wakeWordAllowedRef.current = false;
+          setWakeWordReady(false);
+          setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
+        });
+    };
+    void startWakeWordIfPermitted();
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (
+        state !== 'active' ||
+        !active ||
+        voiceSessionModeRef.current !== null ||
+        voiceSessionActiveRef.current ||
+        wakeHandoffRef.current ||
+        wakeResumePromiseRef.current
+      ) return;
+      // Re-check runtime permissions and restore standby capture after Android Settings/app resume.
+      wakeWordAllowedRef.current = true;
+      void startWakeWordIfPermitted();
     });
     return () => {
       active = false;
       wakeWordAllowedRef.current = false;
+      appStateSubscription.remove();
       subscription.remove();
       statusSubscription.remove();
-      void stopOfflineWakeWord().catch(() => undefined);
+      // The lifecycle queue places this stop after any in-flight start while a
+      // new effect's start is placed after the stop.
+      void wakeWordLifecycle.cleanup(generation);
     };
-  }, [ensureVoiceMicrophonePermission, settings.floatingAssistantEnabled, settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
+  }, [ensureVoiceMicrophonePermission, settings.floatingAssistantEnabled, settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession, wakeWordLifecycle]);
 
   const captureCurrentScreen = useCallback(async () => {
     try {
@@ -1303,7 +1444,7 @@ export default function ChatScreen() {
   };
 
   const floatingVoiceStatus = voiceStandbyOffline
-    ? VOICE_STANDBY_NOTIFICATION_TEXT
+    ? getVoiceStandbyNotificationText(settings.wakeWordEnabled, settings.voiceInputEnabled, settings.voiceProcessingConsent, wakeWordReady)
     : transcribing
     ? 'কথা লেখা হচ্ছে…'
     : listening && liveTranscript

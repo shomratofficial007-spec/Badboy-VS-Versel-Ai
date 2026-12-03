@@ -5,12 +5,15 @@ import {
   shouldContinueVoiceConversation,
   shouldContinueVoiceSession,
   shouldSpeakAssistantReply,
+  shouldAutoSpeakTextReply,
   shouldExpireWakeWordFollowup,
   VOICE_MAX_RECORDING_MS,
   WAKE_WORD_FOLLOWUP_TIMEOUT_MS,
   VOICE_STANDBY_NOTIFICATION_TEXT,
   isSpeechConfidenceAcceptable,
   isVoiceTranscriptEligibleForAutoSubmit,
+  resolveVoiceSubmission,
+  getVoiceStandbyNotificationText,
 } from './voiceConversation';
 
 test('Hey Badboy follow-up waits 25 seconds before returning to wake-word standby', () => {
@@ -64,6 +67,14 @@ test('automatic TTS requires an active voice session and enabled Voice Output', 
   assert.equal(shouldSpeakAssistantReply(true, true), true);
 });
 
+test('text-chat auto-speak requires the setting and never overlaps a voice session or a stopped turn', () => {
+  assert.equal(shouldAutoSpeakTextReply(false, true, false, false), false);
+  assert.equal(shouldAutoSpeakTextReply(true, false, false, false), false);
+  assert.equal(shouldAutoSpeakTextReply(true, true, true, false), false);
+  assert.equal(shouldAutoSpeakTextReply(true, true, false, true), false);
+  assert.equal(shouldAutoSpeakTextReply(true, true, false, false), true);
+});
+
 
 test('offline standby notification preserves the requested wake-word reactivation instruction', () => {
   assert.equal(VOICE_STANDBY_NOTIFICATION_TEXT, "Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’।");
@@ -96,4 +107,24 @@ test('automatic voice submission rejects low-quality transcript artifacts but pr
   assert.equal(isVoiceTranscriptEligibleForAutoSubmit('aaaaaa', 0.99), false);
   assert.equal(isVoiceTranscriptEligibleForAutoSubmit('আমি বলছি', 0.54), false);
   assert.equal(isVoiceTranscriptEligibleForAutoSubmit('   ', 0.99), false);
+});
+
+test('voice submission resolves sent, not-sent, rejected and synchronously thrown sends', async () => {
+  assert.deepEqual(await resolveVoiceSubmission(() => Promise.resolve(true)), { status: 'sent' });
+  assert.deepEqual(await resolveVoiceSubmission(() => Promise.resolve(false)), { status: 'not-sent' });
+  const failure = new Error('send failed');
+  assert.deepEqual(await resolveVoiceSubmission(() => Promise.reject(failure)), { status: 'failed', error: failure });
+  const synchronousFailure = new Error('send threw before returning a promise');
+  assert.deepEqual(await resolveVoiceSubmission(() => { throw synchronousFailure; }), { status: 'failed', error: synchronousFailure });
+});
+
+test('standby notification only promises Hey Badboy when wake-word input and consent are enabled', () => {
+  assert.equal(getVoiceStandbyNotificationText(true, true, true, true), VOICE_STANDBY_NOTIFICATION_TEXT);
+  assert.match(getVoiceStandbyNotificationText(false, true, true, true), /Settings/);
+  assert.match(getVoiceStandbyNotificationText(true, false, true, true), /Settings/);
+  assert.match(getVoiceStandbyNotificationText(true, true, false, true), /Settings/);
+});
+
+test('standby notification does not claim wake-word readiness before listener startup succeeds', () => {
+  assert.match(getVoiceStandbyNotificationText(true, true, true, false), /Settings/);
 });

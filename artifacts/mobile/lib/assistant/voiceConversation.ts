@@ -3,6 +3,18 @@ export const WAKE_WORD_FOLLOWUP_TIMEOUT_MS = 25_000;
 /** Exact offline/standby notification shown after the user closes a voice session. */
 export const VOICE_STANDBY_NOTIFICATION_TEXT = "Badboy AI Offline — আবার সক্রিয় করতে বলুন, ‘Hey Badboy’।";
 
+/** Do not tell users to say Hey Badboy when wake-word capture is disabled or lacks consent. */
+export function getVoiceStandbyNotificationText(
+  wakeWordEnabled: boolean,
+  voiceInputEnabled: boolean,
+  voiceProcessingConsent: boolean,
+  wakeWordReady: boolean,
+): string {
+  return wakeWordEnabled && voiceInputEnabled && voiceProcessingConsent && wakeWordReady
+    ? VOICE_STANDBY_NOTIFICATION_TEXT
+    : 'Badboy AI Offline — Hey Badboy চালু করতে Settings-এ Voice Input, Voice Consent ও Wake Word চালু করুন।';
+}
+
 /** Safety cap for a single spoken turn; continuous sessions start a fresh turn afterwards. */
 export const VOICE_MAX_RECORDING_MS = 120_000;
 
@@ -41,6 +53,22 @@ export function shouldSpeakAssistantReply(
   voiceOutputEnabled: boolean,
 ): boolean {
   return voiceSessionActive && voiceOutputEnabled;
+}
+
+/**
+ * Text-chat auto-speak applies only outside a voice session, and a session stop
+ * suppresses the reply that was already in flight.
+ */
+export function shouldAutoSpeakTextReply(
+  autoSpeakReplies: boolean,
+  voiceOutputEnabled: boolean,
+  voiceSessionActive: boolean,
+  suppressAutoSpeak: boolean,
+): boolean {
+  return autoSpeakReplies &&
+    voiceOutputEnabled &&
+    !voiceSessionActive &&
+    !suppressAutoSpeak;
 }
 
 /** Only enabled wake-word auto-submit and explicit live sessions restart capture automatically. */
@@ -89,4 +117,21 @@ export function isSpeechConfidenceAcceptable(
     Number.isFinite(minimum) &&
     minimum >= 0 &&
     minimum <= 1;
+}
+
+/** Convert a rejected voice-send promise into an explicit result for UI recovery. */
+export type VoiceSubmissionResult =
+  | { status: 'sent' }
+  | { status: 'not-sent' }
+  | { status: 'failed'; error: unknown };
+
+export async function resolveVoiceSubmission(
+  submit: () => Promise<boolean>,
+): Promise<VoiceSubmissionResult> {
+  try {
+    return (await submit()) ? { status: 'sent' } : { status: 'not-sent' };
+  } catch (error) {
+    // Calling submit() inside try also catches synchronous throws before a Promise is returned.
+    return { status: 'failed', error };
+  }
 }

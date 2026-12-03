@@ -1,6 +1,7 @@
 package expo.modules.badboywakeword
 import android.app.*
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.*
 import android.media.audiofx.AcousticEchoCanceler
@@ -32,6 +33,18 @@ class BadboyWakeWordService : Service() {
  override fun onCreate(){super.onCreate();val channel=NotificationChannel("badboy_wake_silent_v2","Hey Badboy",NotificationManager.IMPORTANCE_LOW).apply{setSound(null,null);enableVibration(false);enableLights(false)};getSystemService(NotificationManager::class.java).createNotificationChannel(channel)}
  override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
   try{
+   if(checkSelfPermission("android.permission.RECORD_AUDIO")!=PackageManager.PERMISSION_GRANTED){
+    running=false
+    BadboyWakeWordBridge.update("error",false,"Microphone permission is required to start Hey Badboy.")
+    stopSelf()
+    return START_NOT_STICKY
+   }
+   if(Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED){
+    running=false
+    BadboyWakeWordBridge.update("error",false,"Notification permission is required to show Hey Badboy standby status.")
+    stopSelf()
+    return START_NOT_STICKY
+   }
    threshold=(intent?.getDoubleExtra("threshold",0.696)?:0.696).toFloat()
    val n=NotificationCompat.Builder(this,"badboy_wake_silent_v2").setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Hey Badboy সক্রিয়").setContentText("বলুন: Hey Badboy").setOngoing(true).setSilent(true).build()
    if(Build.VERSION.SDK_INT>=29)startForeground(7401,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(7401,n)

@@ -269,7 +269,7 @@ test('Settings reveals Developer Agent and Project Brain controls when developer
   assert.doesNotMatch(html, /Private D1 Task History|Technical Logs|পূর্ববর্তী ডেভেলপমেন্ট হিস্ট্রি|Task ID:/);
 });
 
-test('Settings exposes voice consent, input/output, auto-submit and wake-word controls', async () => {
+test('Settings exposes voice consent, input/output, auto-speak, auto-submit and wake-word controls', async () => {
   pressables.length = 0;
   switchHandlers.length = 0;
   settingsUpdates.length = 0;
@@ -279,19 +279,20 @@ test('Settings exposes voice consent, input/output, auto-submit and wake-word co
     'Voice Processing Consent',
     'Voice Input',
     'Voice Output',
+    'Auto Speak Replies',
     'Auto Submit Voice Input',
     'Hey Badboy Wake Word',
   ];
-  assert.equal(switchHandlers.some((item) => item.label === 'Auto Speak Replies'), false);
   for (const title of enabledControls) {
     const control = switchHandlers.find((item) => item.label === title);
     assert.ok(control, `missing Settings control: ${title}`);
     control.onValueChange(true);
   }
-  assert.deepEqual(settingsUpdates.slice(0, 5), [
+  assert.deepEqual(settingsUpdates.slice(0, 6), [
     { voiceProcessingConsent: true },
     { voiceInputEnabled: true },
     { voiceOutputEnabled: true },
+    { autoSpeakReplies: true },
     { autoSubmitVoice: true },
     { wakeWordEnabled: true },
   ]);

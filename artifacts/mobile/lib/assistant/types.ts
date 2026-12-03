@@ -49,7 +49,7 @@ export interface AssistantSettings {
   voiceProcessingConsent: boolean;
   voiceInputEnabled: boolean;
   voiceOutputEnabled: boolean;
-  /** @deprecated Retained for stored-settings compatibility; text-chat auto TTS is disabled. */
+  /** Read each completed text-chat reply aloud when Voice Output is enabled. */
   autoSpeakReplies: boolean;
   wakeWordEnabled: boolean;
   floatingAssistantEnabled: boolean;

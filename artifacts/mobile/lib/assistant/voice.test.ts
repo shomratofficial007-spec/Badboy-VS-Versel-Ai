@@ -28,6 +28,7 @@ import {
   VOICE_SILENCE_DURATION_MS,
   supportsNativeContinuousRecognition,
   shouldRestartContinuousRecognition,
+  getAndroidSpeechLanguageSwitchOptions,
 } from './voice.ts';
 
 test('voice preferences are remembered per language and restored when switching back', () => {
@@ -414,4 +415,31 @@ test('Web Speech API startup exceptions are converted to start_failed and comple
       Reflect.deleteProperty(globalThis, 'window');
     }
   }
+});
+
+test('native speech recognizer start wrapper catches synchronous throws and async rejections', async () => {
+  const { invokeSpeechRecognitionStart } = await import('./voice.ts');
+  await assert.doesNotReject(invokeSpeechRecognitionStart(() => undefined));
+  const syncFailure = new Error('native start threw');
+  await assert.rejects(invokeSpeechRecognitionStart(() => { throw syncFailure; }), syncFailure);
+  const asyncFailure = new Error('native start rejected');
+  await assert.rejects(invokeSpeechRecognitionStart(() => Promise.reject(asyncFailure)), asyncFailure);
+});
+
+test('Android language switching is enabled only when Bengali and English models are installed on API 34+', () => {
+  assert.equal(getAndroidSpeechLanguageSwitchOptions('android', 33, 'bn-BD', ['bn-BD', 'en-US']), null);
+  assert.equal(getAndroidSpeechLanguageSwitchOptions('ios', 34, 'bn-BD', ['bn-BD', 'en-US']), null);
+  assert.equal(getAndroidSpeechLanguageSwitchOptions('android', 34, 'bn-BD', ['bn-BD']), null);
+  assert.equal(getAndroidSpeechLanguageSwitchOptions('android', 34, 'es-ES', ['bn-BD', 'en-US']), null);
+  assert.deepEqual(
+    getAndroidSpeechLanguageSwitchOptions('android', 34, 'bn-BD', ['bn-BD', 'en-US', 'fr-FR']),
+    {
+      androidRecognitionServicePackage: 'com.google.android.as',
+      androidIntentOptions: {
+        EXTRA_ENABLE_LANGUAGE_DETECTION: true,
+        EXTRA_ENABLE_LANGUAGE_SWITCH: 'balanced',
+        EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES: ['bn-BD', 'en-US'],
+      },
+    },
+  );
 });

@@ -31,12 +31,13 @@ let stopOfflineWakeWord: typeof import('./wakeWord').stopOfflineWakeWord;
 let subscribeToWakeWord: typeof import('./wakeWord').subscribeToWakeWord;
 let getPlatformOS: typeof import('./wakeWord').getPlatformOS;
 let requestWakeWordMicrophonePermission: typeof import('./wakeWord').requestWakeWordMicrophonePermission;
+let requestWakeWordNotificationPermission: typeof import('./wakeWord').requestWakeWordNotificationPermission;
 
 before(async () => {
   mock.module('react-native', { namedExports: {
     Platform: mockPlatform,
     PermissionsAndroid: {
-      PERMISSIONS: { RECORD_AUDIO: 'android.permission.RECORD_AUDIO' },
+      PERMISSIONS: { RECORD_AUDIO: 'android.permission.RECORD_AUDIO', POST_NOTIFICATIONS: 'android.permission.POST_NOTIFICATIONS' },
       RESULTS: { GRANTED: 'granted' },
       request: async () => 'granted',
     },
@@ -59,13 +60,14 @@ before(async () => {
   subscribeToWakeWord = wakeWord.subscribeToWakeWord;
   getPlatformOS = wakeWord.getPlatformOS;
   requestWakeWordMicrophonePermission = wakeWord.requestWakeWordMicrophonePermission;
+  requestWakeWordNotificationPermission = wakeWord.requestWakeWordNotificationPermission;
 });
 
 after(() => {
   mock.reset();
 });
 
-function harness(platformOS = 'android', available = true, microphoneGranted = true) {
+function harness(platformOS = 'android', available = true, microphoneGranted = true, notificationGranted = true) {
   const calls: Array<{ method: string; value?: unknown }> = [];
   const listeners = new Map<string, (value: never) => void>();
   let removed = false;
@@ -77,6 +79,10 @@ function harness(platformOS = 'android', available = true, microphoneGranted = t
   };
   const bridge = createWakeWordBridge({
     platformOS: () => platformOS,
+    ensureNotificationPermission: async () => {
+      calls.push({ method: 'ensureNotificationPermission' });
+      return notificationGranted;
+    },
     ensureMicrophonePermission: async () => {
       calls.push({ method: 'ensureMicrophonePermission' });
       return microphoneGranted;
@@ -246,4 +252,26 @@ test('microphone permission helper refuses non-Android and checks exact granted 
     ...permissions,
     request: async () => 'denied',
   }), false);
+});
+
+test('wake-word start requires Android 13+ notification permission before microphone capture', async () => {
+  const denied = harness('android', true, true, false);
+  await assert.rejects(denied.bridge.startOfflineWakeWord(), /notification permission/);
+  assert.equal(denied.calls.some((call) => call.method === 'start'), false);
+  assert.ok(denied.calls.some((call) => call.method === 'ensureNotificationPermission'));
+});
+
+test('notification permission is requested only on Android 13+ and uses the exact permission', async () => {
+  let requested: string | undefined;
+  const permissions = {
+    PERMISSIONS: { RECORD_AUDIO: 'android.permission.RECORD_AUDIO', POST_NOTIFICATIONS: 'android.permission.POST_NOTIFICATIONS' },
+    RESULTS: { GRANTED: 'granted' },
+    request: async (permission: string) => { requested = permission; return 'granted'; },
+  };
+  assert.equal(await requestWakeWordNotificationPermission('android', 32, permissions), true);
+  assert.equal(requested, undefined);
+  assert.equal(await requestWakeWordNotificationPermission('android', 33, permissions), true);
+  assert.equal(requested, 'android.permission.POST_NOTIFICATIONS');
+  assert.equal(await requestWakeWordNotificationPermission('android', 33, { ...permissions, request: async () => 'denied' }), false);
+  assert.equal(await requestWakeWordNotificationPermission('ios', 17, permissions), false);
 });

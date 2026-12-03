@@ -11,6 +11,68 @@ export function shouldRestartContinuousRecognition(continuous: boolean, finished
   return continuous && !finished && !cancelRequested;
 }
 
+/** Invoke a native recognizer start without allowing synchronous throws to escape a Promise chain. */
+export function invokeSpeechRecognitionStart(start: () => Promise<void> | void): Promise<void> {
+  return Promise.resolve().then(start);
+}
+
+export interface AndroidSpeechLanguageSwitchOptions {
+  androidRecognitionServicePackage: 'com.google.android.as';
+  androidIntentOptions: {
+    EXTRA_ENABLE_LANGUAGE_DETECTION: true;
+    EXTRA_ENABLE_LANGUAGE_SWITCH: 'balanced';
+    EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES: string[];
+  };
+}
+
+/**
+ * Enable Android's native Bangla/English language switching only when API 34+
+ * and both language models are already installed in Google's on-device service.
+ * Never trigger model downloads or break the selected-language fallback.
+ */
+export function getAndroidSpeechLanguageSwitchOptions(
+  platformOS: string,
+  platformVersion: unknown,
+  selectedLanguage: string,
+  installedLocales: readonly string[],
+): AndroidSpeechLanguageSwitchOptions | null {
+  const apiLevel = typeof platformVersion === 'number'
+    ? platformVersion
+    : Number.parseInt(String(platformVersion), 10);
+  const selectedBase = selectedLanguage.trim().split(/[-_]/, 1)[0]?.toLowerCase();
+  if (platformOS !== 'android' || !Number.isFinite(apiLevel) || apiLevel < 34) return null;
+  if (selectedBase !== 'bn' && selectedBase !== 'en') return null;
+
+  const locales = [...new Set(installedLocales
+    .filter((locale): locale is string => typeof locale === 'string' && locale.trim().length > 0)
+    .map((locale) => locale.trim())
+    .filter((locale) => {
+      const base = locale.split(/[-_]/, 1)[0]?.toLowerCase();
+      return base === 'bn' || base === 'en';
+    }))];
+  const hasBengali = locales.some((locale) => locale.split(/[-_]/, 1)[0]?.toLowerCase() === 'bn');
+  const hasEnglish = locales.some((locale) => locale.split(/[-_]/, 1)[0]?.toLowerCase() === 'en');
+  if (!hasBengali || !hasEnglish) return null;
+
+  return {
+    androidRecognitionServicePackage: 'com.google.android.as',
+    androidIntentOptions: {
+      EXTRA_ENABLE_LANGUAGE_DETECTION: true,
+      EXTRA_ENABLE_LANGUAGE_SWITCH: 'balanced',
+      EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES: locales,
+    },
+  };
+}
+
+function getPlatformVersion(): unknown {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('react-native')?.Platform?.Version;
+  } catch {
+    return undefined;
+  }
+}
+
 export function supportsNativeContinuousRecognition(
   platformOS = getPlatformOS(),
   platformVersion?: unknown,
@@ -431,6 +493,8 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
     let cancelRequested = false;
     let hasReceivedTranscript = false;
     let restartTimer: ReturnType<typeof setTimeout> | null = null;
+    let recognitionLanguage = callbacks.lang ?? 'bn-BD';
+    let androidLanguageSwitchOptions: AndroidSpeechLanguageSwitchOptions | null = null;
     const finish = () => {
       if (finished) return;
       finished = true;
@@ -458,13 +522,14 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         restartTimer = null;
         if (finished || cancelRequested) return;
         resetWatchdog(() => nativeModule.abort(), cleanup, finish, 'start_failed', 120000);
-        void Promise.resolve(nativeModule.start({
-          lang: callbacks.lang ?? 'bn-BD',
+        void invokeSpeechRecognitionStart(() => nativeModule.start({
+          lang: recognitionLanguage,
           interimResults: true,
           // Android 13+ supports the platform continuous mode. On older Android,
           // the end event restarts one-shot recognition without overlapping sessions.
           continuous: supportsNativeContinuousRecognition(),
           maxAlternatives: 5,
+          ...(androidLanguageSwitchOptions ?? {}),
         })).catch((cause: unknown) => {
           console.warn('[BadboyVoice] Continuous recognition restart failed', {
             error: cause instanceof Error ? cause.message : String(cause),
@@ -484,7 +549,7 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         // Ask Android's active speech provider which locales it actually supports.
         // On Android 12 and older this API may be unavailable; in that case keep
         // the selected locale and let the provider return its normal result/error.
-        let recognitionLanguage = callbacks.lang ?? 'bn-BD';
+        let defaultLocaleUnsupported = false;
         try {
           if (typeof nativeModule.getSupportedLocales === 'function') {
             const support = await nativeModule.getSupportedLocales({});
@@ -502,13 +567,11 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
                 });
                 recognitionLanguage = compatibleLocale;
               } else {
-                console.error('[BadboyVoice] Selected language is not supported by the active provider', {
+                defaultLocaleUnsupported = true;
+                console.warn('[BadboyVoice] Selected language is not supported by the default provider; checking the Google on-device fallback', {
                   requested: recognitionLanguage,
                   supportedLocaleCount: locales.length,
                 });
-                callbacks.onError?.('language-not-supported');
-                finish();
-                return;
               }
             }
           }
@@ -517,6 +580,50 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
           console.warn('[BadboyVoice] Could not query supported locales; trying selected locale', {
             error: localeError instanceof Error ? localeError.message : String(localeError),
           });
+        }
+
+        // Android 14+ Google on-device recognition can switch between Bengali
+        // and English when both language models are already installed.
+        // If the service or either model is unavailable, retain the selected locale.
+        if (os === 'android' && typeof nativeModule.getSupportedLocales === 'function') {
+          const platformVersion = getPlatformVersion();
+          const apiLevel = typeof platformVersion === 'number'
+            ? platformVersion
+            : Number.parseInt(String(platformVersion), 10);
+          const selectedBase = recognitionLanguage.split(/[-_]/, 1)[0]?.toLowerCase();
+          if (Number.isFinite(apiLevel) && apiLevel >= 34 && (selectedBase === 'bn' || selectedBase === 'en')) {
+            try {
+              const googleSupport = await nativeModule.getSupportedLocales({
+                androidRecognitionServicePackage: 'com.google.android.as',
+              });
+              if (finished) return;
+              const installedLocales: string[] = Array.isArray(googleSupport?.installedLocales)
+                ? googleSupport.installedLocales
+                : [];
+              androidLanguageSwitchOptions = getAndroidSpeechLanguageSwitchOptions(
+                os,
+                platformVersion,
+                recognitionLanguage,
+                installedLocales,
+              );
+              if (androidLanguageSwitchOptions) {
+                const selectedBase = recognitionLanguage.split(/[-_]/, 1)[0]?.toLowerCase();
+                const compatibleGoogleLocale = installedLocales.find(
+                  (locale) => locale.split(/[-_]/, 1)[0]?.toLowerCase() === selectedBase,
+                );
+                if (compatibleGoogleLocale) recognitionLanguage = compatibleGoogleLocale;
+                else androidLanguageSwitchOptions = null;
+              }
+            } catch {
+              androidLanguageSwitchOptions = null;
+            }
+          }
+        }
+
+        if (defaultLocaleUnsupported && !androidLanguageSwitchOptions) {
+          callbacks.onError?.('language-not-supported');
+          finish();
+          return;
         }
 
         const perm = await nativeModule.requestPermissionsAsync();
@@ -604,12 +711,13 @@ export function dictateOnce(callbacks: SpeechCallbacks): () => void {
         resetWatchdog(() => nativeModule.abort(), cleanup, finish);
         // Some native module versions return a promise from start(). Await it so
         // rejected startup errors are caught by this function's error handler.
-        await nativeModule.start({
+        await invokeSpeechRecognitionStart(() => nativeModule.start({
           lang: recognitionLanguage,
           interimResults: true,
           continuous: Boolean(callbacks.continuous && supportsNativeContinuousRecognition()),
           maxAlternatives: 5,
-        });
+          ...(androidLanguageSwitchOptions ?? {}),
+        }));
       } catch (cause) {
         console.error('[BadboyVoice] Failed to initialize native speech recognition', {
           error: cause instanceof Error ? cause.message : String(cause),

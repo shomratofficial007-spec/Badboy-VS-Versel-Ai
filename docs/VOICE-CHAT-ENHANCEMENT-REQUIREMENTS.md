@@ -2,9 +2,9 @@
 
 **Specification:** Final Requirements Draft v1.0  
 **Scope:** 12 requirements  
-**Status:** Requirements baseline; implementation and verification are pending.
+**Status:** Source implementation present for the automated scope; automated verification is run per change and CI must be green on the exact PR head. Physical-device acceptance remains **PENDING**.
 
-This document is the acceptance baseline for the voice, chat-composer, keyboard, floating-widget, permission, and responsive-layout work. It does not claim that any feature described below is already implemented.
+This document is the acceptance baseline for the voice, chat-composer, keyboard, floating-widget, permission, and responsive-layout work. A source entry or local test pass does not by itself prove real-world acoustic, keyboard, overlay, or permission behavior on a physical Android device.
 
 ## 1. Microphone Voice Input
 
@@ -41,8 +41,8 @@ Do not show contradictory send/record controls; derive the composer actions from
 ## 5. Voice Response and Automatic TTS
 
 - Speak AI replies only while the user is actively using Voice Mode.
-- Ordinary text chat must not automatically play audio.
-- Turning Voice Mode off stops automatic TTS.
+- Ordinary text chat does not automatically play audio unless the owner explicitly enables **Settings → Auto Speak Replies**; that opt-in also requires Voice Output to be enabled.
+- Turning Voice Mode off stops automatic voice-mode TTS.
 - Keep text-chat and voice-chat output policies separate; preserve manual play/stop controls if already available.
 
 ## 6. Background Noise Protection and False Voice Activation Prevention
@@ -157,27 +157,50 @@ Use **PASS**, **FAIL**, **PENDING**, **SKIPPED**, or **BLOCKED** per check with 
 
 Keep implementation status separate from device-validation status. A build or unit-test pass does not prove real-world acoustic behavior. Physical-device testing must be reported separately and remains **PENDING** until performed.
 
-## Source-Level Implementation Status Snapshot
+## Acceptance Status — 12 Requirements
 
-This table records what is currently present in the PR branch. It is not a claim that the requirements pass acceptance: no row becomes **PASS** until the relevant test/build/CI or physical-device evidence exists.
+Status follows the definitions above. **Automated evidence** means source-level tests/typecheck/build on the PR branch. **Overall acceptance** stays **PENDING** until the physical-device checks for that requirement are executed, even when automated evidence is green.
 
-| # | Source-level evidence currently present | Status |
+| # | Requirement | Automated evidence currently present | Automated status | Overall acceptance |
+| --- | --- | --- | --- | --- |
+| 1 | Microphone voice input and editable transcript | SpeechRecognizer selected-locale capture, transcript-quality gate, manual-edit/manual-send tests | PASS | PENDING (Bengali/mixed-language device accuracy) |
+| 2 | Composer with text present | `composerActions` tests select attachment, microphone, and send | PASS | PENDING (device composer/keyboard matrix) |
+| 3 | Empty composer | `composerActions` tests select attachment, voice recording, and live voice; contradictory send/record controls are excluded | PASS | PENDING (device composer/keyboard matrix) |
+| 4 | Live Voice Conversation | Session start/stop, auto-submit, follow-up expiry, and capture-restart gating tests | PASS | PENDING (device continuous-recognition behavior) |
+| 5 | Voice response and automatic TTS | Voice-mode TTS gating, Auto Speak Replies opt-in gating, stopped-turn suppression, and Settings toggle tests | PASS | PENDING (device TTS/interruption behavior) |
+| 6 | Noise protection and false activation prevention | Deterministic VAD, transient-sound, confidence, transcript-quality, and auto-submit gate tests; AEC/NoiseSuppressor attached to the custom AudioRecord path | PASS (deterministic gates) | PENDING (actual acoustic rejection matrix) |
+| 7 | Keyboard and composer positioning | Android Back-to-dismiss behavior test; KeyboardProvider/KeyboardAvoidingView/safe-area source path | PASS | PENDING (real keyboard heights, orientation, screen sizes) |
+| 8 | Wake-word activation UI and live transcription | Wake-word event/status bridge tests, generation-safe lifecycle tests, voice-session suppression, serial start/stop tests, and retry-loop generation guards | PASS | PENDING (animation/live-transcript and handoff behavior on device) |
+| 9 | Movable floating widget and offline reactivation | Widget permission/start/stop, hide-versus-close, standby-notification, and wake-restore tests | PASS | PENDING (overlay, drag, notification, and reactivation behavior on device) |
+| 10 | Chat history scrolling during voice conversation | Near-latest scroll policy and return-to-latest tests | PASS | PENDING (scroll during live voice on device) |
+| 11 | Android microphone permission management | Microphone/notification permission gating, App Info recovery, wake permission revalidation, and lifecycle-generation tests | PASS | PENDING (permission revoke/regrant and Android Settings round-trip) |
+| 12 | Responsive layout and adaptive sizing | Bounded visual scale, narrow/large width, and accessibility-font-scale tests | PASS | PENDING (compact/large phone, portrait/landscape, density, font-scale matrix) |
+
+### Physical-device validation checklist
+
+| Device check | Status | Required evidence |
 | --- | --- | --- |
-| 1 | Android recorded dictation leaves language unset for provider-side spoken-language detection and writes the transcript to the composer draft; manual mode does not auto-submit. | PENDING |
-| 2 | Composer action policy selects attachment, microphone, and send when text/attachments exist. | PENDING |
-| 3 | Empty composer selects attachment, microphone recording, and live voice. | PENDING |
-| 4 | Explicit live session mode supports continuous capture, reply TTS, and stop handling. | PENDING |
-| 5 | Reply TTS is gated by active voice session and Voice Output setting; ordinary chat does not start TTS. | PENDING |
-| 6 | Live Android continuous recognition uses the patched Expo SpeechRecognition AudioRecord source with `VOICE_COMMUNICATION` and explicitly attaches supported AEC and NoiseSuppressor effects to that capture session. Confidence and transcript-quality gates, speech segmentation, and transient-resistant Expo Audio VAD protect automatic submission; the offline wake-word path also uses AEC/NoiseSuppressor. The Android system-owned SpeechRecognizer route on older OS releases and actual acoustic rejection still require device validation. | PENDING (device validation and older-OS matrix) |
-| 7 | KeyboardProvider, KeyboardAvoidingView, multiline composer, explicit Android Back-to-dismiss handling with a targeted unit test, and safe-area spacing are present. Device/keyboard matrix is not run. | PENDING |
-| 8 | Android Live Voice requests continuous SpeechRecognizer mode on API 33+; older Android versions serialize end-to-restart recognition to avoid overlapping microphone sessions. Interim text updates the compact floating widget. On a final segment, the recognizer is stopped before chat/TTS processing and a fresh capture starts after the reply, preventing overlapping microphone owners and assistant-audio feedback. The Expo Audio fallback still has no partial transcript stream. | PENDING (automated integration/fallback coverage); PENDING (device validation) |
-| 9 | Compact draggable widget, separate hide/stop controls, wake-triggered widget restore, and the exact offline standby notification text (centralized with a targeted assertion) are present in source. Android lifecycle behavior is not device-verified. | PENDING |
-| 10 | Inverted-list near-latest scroll policy and return-to-latest control have targeted unit tests. | PENDING |
-| 11 | Runtime permission rationale/request and App Info route for permanent denial are present. Android-version behavior is not device-verified. | PENDING |
-| 12 | Bounded responsive sizing now adapts the chat composer, navigation, Owner Login, and native floating widget to window width and accessibility font scale. The floating widget recalculates safe width/height and position when orientation or configuration changes. Small/large screen, landscape, density, and font-scale device matrix is not run. | PENDING (device validation) |
+| Background → foreground wake-word listener recovery | PENDING | Listener becomes `listening` again after returning from background and after Android Settings |
+| Microphone permission revoke → regrant | PENDING | No capture while revoked; permission rationale/App Info path works; wake/resume succeeds after regrant |
+| Bengali and mixed Bengali/English voice recognition | PENDING | Transcript preserves spoken language and remains editable before send |
+| Wake-word → Voice Mode → TTS → wake-word handoff | PENDING | No overlapping microphone owners, no self-capture feedback, listener returns after the turn |
+| Auto Speak Replies opt-in | PENDING | Off by default; speaks only when Auto Speak Replies + Voice Output are enabled; no overlap with Voice Mode |
+| Keyboard, floating widget, orientation, and font scale | PENDING | Composer stays visible, widget remains usable, no clipping/overlap on compact and large phones |
 
-**Verification state (2026-12-03, local PR checkout):** the complete mobile unit suite passed (**370 passed, 0 failed**); root TypeScript typecheck passed; the Cloudflare Expo web export passed; and the lockfile passed a frozen install. Responsive layout and widget sizing have focused unit tests. The local environment has no Android SDK or generated Android project, so no local APK or physical-device build was run; Android CI is the next build gate. Acoustic false-activation, permission lifecycle, keyboard, floating overlay, screen-size, density, and font-scale device validation remain **PENDING**. Requirement 6 now explicitly attaches available AEC/NoiseSuppressor to the custom live AudioRecord session; effect availability and the Android system-owned recognition path still need device verification. Requirement 8 keeps the recognizer stopped during assistant TTS and resumes it after the reply; API 33+ uses continuous recognition, while older versions serialize sessions after `end`.
+The environment used for this branch has no `adb` connection or attached Android device, so none of the physical-device rows above can be claimed as PASS. They remain pending for owner/device validation.
+
+## Verification Log
+
+- **Mobile unit/integration tests:** 393 passed, 0 failed on the wake-word lifecycle change (includes new lifecycle generation, pending-permission, stale-rejection, voice-session-guard, concurrent start/stop, and retry-loop generation tests).
+- **TypeScript:** mobile `tsc --noEmit` passed.
+- **Lint:** ESLint passed on the changed mobile files.
+- **Android CI:** debug and release APK jobs must be green on the exact final PR head; the PR Checks tab is the source of truth.
+- **Physical device:** not run in this environment; all device rows above remain PENDING.
+
+**Historical note:** the 370-test/typecheck/export figures recorded for merged PR #159 are not PR #160 evidence. PR #160 must be judged on its own latest head SHA.
 
 ## Current Status
 
-The requirements baseline and source-level status are tracked above. Do not mark requirements complete without evidence from the acceptance gate. Keep the pull request open for owner review; do not merge without explicit approval.
+Automated implementation and regression coverage are present for all 12 requirements in the PR branch. Every requirement remains **PENDING** overall because the physical-device acceptance matrix has not been executed. The wake-word lifecycle now uses one FIFO queue for all native start/stop operations, generation guards for stale effect work, a Voice Mode gate during effect restart, and a retry loop that re-checks its owning generation after every async boundary so a torn-down effect cannot reopen the microphone.
+
+Do not mark a requirement complete from source inspection or unit tests alone. Keep the pull request open for owner review; do not merge without explicit owner approval and the physical-device evidence requested above.
