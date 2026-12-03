@@ -63,7 +63,7 @@ import { getActiveCustomSkillContext } from '@/lib/assistant/skillStorage';
 import { loadEnabledPluginIds } from '@/lib/assistant/pluginStorage';
 import { getDeveloperModeSkillContext } from '@/lib/assistant/developerModeSkill';
 import { createStreamChunkBuffer } from '@/lib/assistant/streamChunkBuffer';
-import { createSerialTaskQueue } from '@/lib/assistant/serialTaskQueue';
+import { createWakeWordLifecycle } from '@/lib/assistant/wakeWordLifecycle';
 import { createChatLatencyTracker } from '@/lib/assistant/chatLatencyMetrics';
 import { buildDeveloperMemoryContext } from '@/lib/assistant/developerMemoryContext';
 import { listDeveloperProjects } from '@/lib/assistant/developerData';
@@ -195,8 +195,16 @@ export default function ChatScreen() {
   const wakeFollowupTokenRef = useRef(0);
   const wakeResumePromiseRef = useRef<Promise<void> | null>(null);
   const wakeWordAllowedRef = useRef(false);
-  const wakeStartQueueRef = useRef(createSerialTaskQueue());
+  const wakeWordLifecycleRef = useRef<ReturnType<typeof createWakeWordLifecycle> | null>(null);
   const microphonePermissionDeniedRef = useRef(false);
+  // One FIFO queue owns every native wake-word start/stop. Effect generations
+  // ensure a cleanup or permission rejection cannot mutate newer work.
+  const wakeWordLifecycle = wakeWordLifecycleRef.current ?? createWakeWordLifecycle({
+    start: startOfflineWakeWord,
+    stop: stopOfflineWakeWord,
+    isVoiceSessionActive: () => voiceSessionModeRef.current !== null,
+  });
+  if (wakeWordLifecycleRef.current === null) wakeWordLifecycleRef.current = wakeWordLifecycle;
 
   useEffect(() => {
     const incoming = Array.isArray(routeParams.screen_context) ? routeParams.screen_context[0] : routeParams.screen_context;
@@ -325,24 +333,36 @@ export default function ChatScreen() {
       return;
     }
 
-    const resumeTask = (async () => {
+    // The whole retry loop is one queue task, so its native start/stop/status
+    // calls cannot interleave with an effect restart or cleanup stop. Never
+    // enqueue from inside this task.
+    const resumeGeneration = wakeWordLifecycle.currentGeneration();
+    const resumeTask = wakeWordLifecycle.enqueue(async () => {
+      // An effect restart/settings change owns the newer generation; do not
+      // let this older resume sequence start a listener for it.
+      if (!wakeWordLifecycle.isCurrent(resumeGeneration)) return;
       if (!wakeWordAllowedRef.current) {
         voiceSessionActiveRef.current = false;
         setWakeWordReady(false);
         return;
       }
+      if (voiceSessionModeRef.current !== null) return;
 
       let lastError = 'Hey Badboy পুনরায় চালু করা যায়নি।';
       setWakeWordReady(false);
       for (let attempt = 0; attempt < 3; attempt += 1) {
+        if (voiceSessionModeRef.current !== null) return;
         try {
           let status = await startOfflineWakeWord();
           // Native start() initially reports "starting". Do not treat that as
           // success until AudioRecord/model initialization reports "listening".
           for (let check = 0; check < 24; check += 1) {
-            if (!wakeWordAllowedRef.current) {
+            if (!wakeWordAllowedRef.current || voiceSessionModeRef.current !== null) {
               await stopOfflineWakeWord().catch(() => undefined);
-              voiceSessionActiveRef.current = false;
+              if (voiceSessionModeRef.current === null) {
+                voiceSessionActiveRef.current = false;
+                setWakeWordReady(false);
+              }
               return;
             }
             if (status.state === 'listening') {
@@ -370,9 +390,12 @@ export default function ChatScreen() {
           setWakeWordReady(false);
           break;
         }
-        if (!wakeWordAllowedRef.current) {
+        if (!wakeWordAllowedRef.current || voiceSessionModeRef.current !== null) {
           await stopOfflineWakeWord().catch(() => undefined);
-          voiceSessionActiveRef.current = false;
+          if (voiceSessionModeRef.current === null) {
+            voiceSessionActiveRef.current = false;
+            setWakeWordReady(false);
+          }
           return;
         }
         await stopOfflineWakeWord().catch(() => undefined);
@@ -383,7 +406,7 @@ export default function ChatScreen() {
       wakeWordAllowedRef.current = false;
       setWakeWordReady(false);
       setError(lastError);
-    })();
+    });
 
     wakeResumePromiseRef.current = resumeTask;
     try {
@@ -391,7 +414,7 @@ export default function ChatScreen() {
     } finally {
       if (wakeResumePromiseRef.current === resumeTask) wakeResumePromiseRef.current = null;
     }
-  }, []);
+  }, [wakeWordLifecycle]);
 
   const clearWakeFollowupTimer = useCallback(() => {
     wakeFollowupTokenRef.current += 1;
@@ -469,7 +492,8 @@ export default function ChatScreen() {
       if (mode !== 'wake') {
         // The offline wake listener owns an AudioRecord; stop it before the
         // conversation recorder opens so only one component owns the mic.
-        await stopOfflineWakeWord().catch(() => undefined);
+        // This stop shares the wake-word FIFO queue with every effect start.
+        await wakeWordLifecycle.enqueueStop().catch(() => undefined);
       }
       const permissionGranted = await ensureVoiceMicrophonePermission();
       if (!permissionGranted) throw new Error(getVoiceErrorMessage('permission_denied'));
@@ -601,7 +625,7 @@ export default function ChatScreen() {
     } finally {
       voiceCaptureStartingRef.current = false;
     }
-  }, [audioRecorder, clearWakeFollowupTimer, ensureVoiceMicrophonePermission, resumeWakeWord, selectedLang, settings.autoSubmitVoice, setVoiceSession]);
+  }, [audioRecorder, clearWakeFollowupTimer, ensureVoiceMicrophonePermission, resumeWakeWord, selectedLang, settings.autoSubmitVoice, setVoiceSession, wakeWordLifecycle]);
 
   const pickChatAttachment = useCallback(async () => {
     if (attachmentBusy || (pendingAttachments?.length ?? 0) >= 4) return;
@@ -1158,14 +1182,22 @@ export default function ChatScreen() {
   const toggleVoiceRef = useRef(toggleVoice);
   useEffect(() => { toggleVoiceRef.current = toggleVoice; }, [toggleVoice]);
   useEffect(() => {
-    if (Platform.OS !== 'android' || !settings.voiceProcessingConsent || !settings.wakeWordEnabled || !settings.voiceInputEnabled) {
+    if (Platform.OS !== 'android') {
       wakeWordAllowedRef.current = false;
       setWakeWordReady(false);
       return;
     }
+    if (!settings.voiceProcessingConsent || !settings.wakeWordEnabled || !settings.voiceInputEnabled) {
+      wakeWordAllowedRef.current = false;
+      setWakeWordReady(false);
+      // Invalidate any start that is still waiting on a permission prompt and
+      // queue a stop behind it so a disabled setting cannot open the listener.
+      wakeWordLifecycle.invalidate();
+      void wakeWordLifecycle.enqueueStop().catch(() => undefined);
+      return;
+    }
+    const generation = wakeWordLifecycle.activate();
     let active = true;
-    let wakeStartQueued = false;
-    const wakeStartQueue = wakeStartQueueRef.current;
     wakeWordAllowedRef.current = true;
     setWakeWordReady(false);
     const subscription = subscribeToWakeWord(() => {
@@ -1176,7 +1208,7 @@ export default function ChatScreen() {
       if (settings.floatingAssistantEnabled) {
         void showFloatingAssistant().catch(() => undefined);
       }
-      void stopOfflineWakeWord()
+      void wakeWordLifecycle.enqueueStop()
         .then(() => active ? toggleVoiceRef.current() : undefined)
         .catch((cause) => {
           if (active) setError(cause instanceof Error ? cause.message : 'Hey Badboy থেকে Voice Mode চালু করা যায়নি।');
@@ -1202,23 +1234,17 @@ export default function ChatScreen() {
       }
     });
     const startWakeWordIfPermitted = (): Promise<void> => {
-      if (wakeStartQueued) return Promise.resolve();
-      wakeStartQueued = true;
-      return wakeStartQueue.enqueue(async () => {
-        try {
+      return wakeWordLifecycle.start(generation, ensureVoiceMicrophonePermission)
+        .then((outcome) => {
           if (!active) return;
-          const permissionGranted = await ensureVoiceMicrophonePermission();
-          if (!active) return;
-          if (!permissionGranted) {
-            wakeWordAllowedRef.current = false;
-            setWakeWordReady(false);
+          if (outcome.status === 'skipped') {
+            if (outcome.reason === 'permission-denied') {
+              wakeWordAllowedRef.current = false;
+              setWakeWordReady(false);
+            }
             return;
           }
-          const status = await startOfflineWakeWord();
-          if (!active) {
-            await stopOfflineWakeWord().catch(() => undefined);
-            return;
-          }
+          const status = outcome.value;
           if (status.state === 'listening') setWakeWordReady(true);
           if (status.state === 'starting' || status.state === 'stopped') setWakeWordReady(false);
           if (status.state === 'error') {
@@ -1226,16 +1252,15 @@ export default function ChatScreen() {
             setWakeWordReady(false);
             setError(status.message ?? 'Hey Badboy চালু করা যায়নি।');
           }
-        } catch (cause) {
-          // A stale effect must not clear the newer effect's wake-word state.
-          if (!active) return;
+        })
+        .catch((cause) => {
+          // A stale effect's rejection is filtered by the lifecycle generation;
+          // never let it clear the newer effect's wake-word state.
+          if (!active || !wakeWordLifecycle.isCurrent(generation)) return;
           wakeWordAllowedRef.current = false;
           setWakeWordReady(false);
           setError(cause instanceof Error ? cause.message : 'Hey Badboy চালু করা যায়নি।');
-        } finally {
-          wakeStartQueued = false;
-        }
-      });
+        });
     };
     void startWakeWordIfPermitted();
     const appStateSubscription = AppState.addEventListener('change', (state) => {
@@ -1257,11 +1282,11 @@ export default function ChatScreen() {
       appStateSubscription.remove();
       subscription.remove();
       statusSubscription.remove();
-      // Queue the stop after any in-flight start so this cleanup cannot cancel
-      // the next effect's start attempt.
-      void wakeStartQueue.enqueue(() => stopOfflineWakeWord());
+      // The lifecycle queue places this stop after any in-flight start while a
+      // new effect's start is placed after the stop.
+      void wakeWordLifecycle.cleanup(generation);
     };
-  }, [ensureVoiceMicrophonePermission, settings.floatingAssistantEnabled, settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession]);
+  }, [ensureVoiceMicrophonePermission, settings.floatingAssistantEnabled, settings.voiceProcessingConsent, settings.wakeWordEnabled, settings.voiceInputEnabled, setVoiceSession, wakeWordLifecycle]);
 
   const captureCurrentScreen = useCallback(async () => {
     try {

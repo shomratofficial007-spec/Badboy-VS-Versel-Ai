@@ -31,9 +31,9 @@ test('a rejected task does not block later lifecycle work', async () => {
   const queue = createSerialTaskQueue();
   const order: string[] = [];
 
-  await queue.enqueue(() => {
+  await assert.rejects(queue.enqueue(() => {
     throw new Error('permission request failed');
-  });
+  }), /permission request failed/);
   await queue.enqueue(() => {
     order.push('next-start');
   });
