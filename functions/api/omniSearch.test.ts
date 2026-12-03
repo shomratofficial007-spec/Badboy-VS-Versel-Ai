@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { detectOmniSearchType, omniSearch } from "./omniSearch.ts";
+import { fetchWithTimeout } from "./providerHttp.ts";
 
 test("detectOmniSearchType identifies email, IP, domain, and general web queries", () => {
   assert.deepEqual(detectOmniSearchType("User@Example.COM"), {
@@ -484,4 +485,16 @@ test("invalid JSON and empty provider bodies fall back instead of crashing", asy
     assert.equal(emptyBody.data.provider, "serper");
     assert.match(warningText(emptyBody), /Tavily returned an empty body/);
   }
+});
+
+test("provider HTTP helper preserves null-body statuses without throwing", async () => {
+  const response = await fetchWithTimeout(
+    async () => new Response(null, { status: 204 }),
+    "https://provider.test",
+    {},
+    "Probe",
+    1000,
+  );
+  assert.equal(response.status, 204);
+  assert.equal(await response.text(), "");
 });

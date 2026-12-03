@@ -4,14 +4,15 @@
  * short-lived, single-use approval issued after an explicit Owner confirmation.
  */
 import { consumeIntegrationApproval, issueIntegrationApproval, type ApprovalDatabase, type IntegrationProvider } from "./integrationApprovals.ts";
+import { omniSearch, type OmniSearchEnv, type OmniSearchType } from "./omniSearch.ts";
 import {
-  omniSearch,
+  asRecord,
+  fetchWithTimeout,
   ProviderResponseError,
   ProviderTimeoutError,
-  REQUEST_TIMEOUT_MS as OMNI_REQUEST_TIMEOUT_MS,
-  type OmniSearchEnv,
-  type OmniSearchType,
-} from "./omniSearch.ts";
+  readJsonResponse,
+  REQUEST_TIMEOUT_MS,
+} from "./providerHttp.ts";
 export interface IntegrationEnv extends OmniSearchEnv {
   TAVILY_API_KEY?: string;
   SERPER_API_KEY?: string;
@@ -27,7 +28,6 @@ export interface IntegrationEnv extends OmniSearchEnv {
 
 type Fetcher = typeof fetch;
 const MAX_BODY_BYTES = 8 * 1024;
-const REQUEST_TIMEOUT_MS = OMNI_REQUEST_TIMEOUT_MS;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -69,65 +69,6 @@ function configuredUrl(value: string | undefined): URL | null {
     if (url.protocol !== "https:" || url.username || url.password) return null;
     return url;
   } catch { return null; }
-}
-
-function isAbortError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const name = (error as { name?: unknown }).name;
-  return name === "AbortError" || name === "TimeoutError";
-}
-
-/**
- * Fetch an upstream API and drain its body inside the same deadline. Keeping the
- * timer alive for the body prevents slow/malformed provider streams from
- * outliving the request budget after headers have already been received.
- */
-async function fetchWithTimeout(
-  fetcher: Fetcher,
-  input: RequestInfo | URL,
-  init: RequestInit = {},
-  provider = "Provider",
-  timeoutMs = REQUEST_TIMEOUT_MS,
-): Promise<Response> {
-  const controller = new AbortController();
-  let timedOut = false;
-  const timeout = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
-  try {
-    const response = await fetcher(input, { ...init, signal: controller.signal });
-    const body = await response.arrayBuffer();
-    const nullBody = response.status === 101 || response.status === 204 || response.status === 205 || response.status === 304;
-    return new Response(nullBody ? null : body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: response.headers,
-    });
-  } catch (error) {
-    if (timedOut || isAbortError(error)) {
-      throw new ProviderTimeoutError(provider, timeoutMs);
-    }
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function readJsonBody(response: Response, provider: string): Promise<unknown> {
-  const text = await response.text();
-  if (!text.trim()) throw new ProviderResponseError(provider, "an empty body");
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    throw new ProviderResponseError(provider, "invalid JSON");
-  }
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
 }
 
 export function getIntegrationStatus(env: IntegrationEnv) {
@@ -190,7 +131,7 @@ export async function handleIntegrationRequest(
         body: JSON.stringify({ api_key: apiKey, query: body.query.trim(), search_depth: "basic", max_results: maxResults, include_answer: true }),
       }, "Tavily", timeoutMs);
       if (!response.ok) return json({ code: "RESEARCH_PROVIDER_ERROR", error: "Web research provider returned an error.", providerStatus: response.status }, 502);
-      const payload = asRecord(await readJsonBody(response, "Tavily"));
+      const payload = asRecord(await readJsonResponse(response, "Tavily"));
       const rawResults = Array.isArray(payload.results) ? payload.results : [];
       const results = rawResults.flatMap((entry) => {
         const item = asRecord(entry);

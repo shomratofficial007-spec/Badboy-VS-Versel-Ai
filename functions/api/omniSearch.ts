@@ -2,6 +2,16 @@
  * All-in-One Web Search and OSINT routing adapter for the Cloudflare Worker backend.
  * Provider API keys are read strictly from Worker `env` and never hardcoded.
  */
+import {
+  asRecord,
+  fetchWithTimeout,
+  ProviderResponseError,
+  ProviderTimeoutError,
+  readJsonResponse,
+  REQUEST_TIMEOUT_MS,
+} from "./providerHttp.ts";
+
+export { ProviderResponseError, ProviderTimeoutError, REQUEST_TIMEOUT_MS } from "./providerHttp.ts";
 
 export type OmniSearchType = "auto" | "web" | "ip" | "domain" | "email";
 export type OmniSearchDetectedType = "web" | "ip" | "domain" | "email";
@@ -142,14 +152,6 @@ export type OmniSearchPayload =
 
 type Fetcher = typeof fetch;
 
-export const REQUEST_TIMEOUT_MS = 10_000;
-const MAX_QUERY_CHARS = 500;
-const MAX_WEB_RESULTS = 5;
-const MAX_SUBDOMAINS = 100;
-const MAX_PULSES = 10;
-const MAX_LEAK_ENTRIES = 25;
-const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
-
 export interface OmniSearchOptions {
   /**
    * Upper bound in milliseconds for the complete provider exchange: connection,
@@ -159,29 +161,11 @@ export interface OmniSearchOptions {
   timeoutMs?: number;
 }
 
-/** Raised when a provider exchange exceeds its full-request deadline. */
-export class ProviderTimeoutError extends Error {
-  readonly provider: string;
-  readonly timeoutMs: number;
-
-  constructor(provider: string, timeoutMs: number) {
-    super(`${provider} request timed out after ${timeoutMs} ms.`);
-    this.name = "ProviderTimeoutError";
-    this.provider = provider;
-    this.timeoutMs = timeoutMs;
-  }
-}
-
-/** Raised when a provider response cannot be parsed or has the wrong shape. */
-export class ProviderResponseError extends Error {
-  readonly provider: string;
-
-  constructor(provider: string, reason: "invalid JSON" | "an empty body" | "an unexpected payload") {
-    super(`${provider} returned ${reason}.`);
-    this.name = "ProviderResponseError";
-    this.provider = provider;
-  }
-}
+const MAX_QUERY_CHARS = 500;
+const MAX_WEB_RESULTS = 5;
+const MAX_SUBDOMAINS = 100;
+const MAX_PULSES = 10;
+const MAX_LEAK_ENTRIES = 25;
 
 // Non-backtracking regex patterns for IP, email, and domain label checks.
 const IPV4_REGEX = /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
@@ -257,70 +241,12 @@ export function detectOmniSearchType(
   return { ok: false, code: "INVALID_OMNI_TYPE", message: "type must be one of auto, web, ip, domain, or email." };
 }
 
-function isAbortError(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const name = (error as { name?: unknown }).name;
-  return name === "AbortError" || name === "TimeoutError";
-}
-
 function resolveTimeoutMs(options?: OmniSearchOptions): number {
   const value = options?.timeoutMs;
   if (typeof value === "number" && Number.isFinite(value) && value > 0) {
     return Math.min(Math.floor(value), 60_000);
   }
   return REQUEST_TIMEOUT_MS;
-}
-
-/**
- * Fetch a provider response and drain its body inside the same timeout window.
- * The timer is only cleared once the complete body has been read, so a slow or
- * lying `Content-Length` cannot keep the Worker waiting after headers arrive.
- */
-async function fetchWithTimeout(
-  fetcher: Fetcher,
-  input: RequestInfo | URL,
-  init: RequestInit = {},
-  provider = "Provider",
-  timeoutMs = REQUEST_TIMEOUT_MS,
-): Promise<Response> {
-  const controller = new AbortController();
-  let timedOut = false;
-  const timeout = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
-  try {
-    const response = await fetcher(input, { ...init, signal: controller.signal });
-    const body = await response.arrayBuffer();
-    return new Response(NULL_BODY_STATUS.has(response.status) ? null : body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: response.headers,
-    });
-  } catch (error) {
-    if (timedOut || isAbortError(error)) {
-      throw new ProviderTimeoutError(provider, timeoutMs);
-    }
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
-}
-
-async function readJsonResponse(response: Response, provider: string): Promise<unknown> {
-  const text = await response.text();
-  if (!text.trim()) throw new ProviderResponseError(provider, "an empty body");
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    throw new ProviderResponseError(provider, "invalid JSON");
-  }
 }
 
 function sanitizeHttpsUrl(rawUrl: unknown): string | null {
