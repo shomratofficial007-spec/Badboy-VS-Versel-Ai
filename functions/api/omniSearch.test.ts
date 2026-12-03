@@ -332,3 +332,156 @@ test("omniSearch covers IP 404/outage, partial domain OSINT, and BreachDirectory
   assert.equal(leakNetErr.ok, false);
   if (!leakNetErr.ok) assert.equal(leakNetErr.error.code, "LEAK_CHECK_UNAVAILABLE");
 });
+
+/**
+ * Returns headers immediately but never finishes the body. Without a body-read
+ * timeout the Worker would wait indefinitely, so these responses are the exact
+ * regression that PR #161 must prevent.
+ */
+function hangingResponse(signal: AbortSignal | null | undefined, status = 200): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const fail = () => controller.error(new DOMException("Aborted", "AbortError"));
+      if (signal?.aborted) fail();
+      else signal?.addEventListener("abort", fail, { once: true });
+    },
+  });
+  return new Response(stream, { status, headers: { "Content-Type": "application/json" } });
+}
+
+function warningText(result: { warnings?: string[] }): string {
+  return (result.warnings ?? []).join(" ");
+}
+
+test("Tavily response body timeout is enforced and Serper fallback succeeds", async () => {
+  const calls: string[] = [];
+  const result = await omniSearch("latest news", "web", {
+    TAVILY_API_KEY: "tavily-secret",
+    SERPER_API_KEY: "serper-secret",
+  }, async (input, init) => {
+    calls.push(String(input));
+    if (String(input) === "https://api.tavily.com/search") return hangingResponse(init?.signal);
+    return Response.json({ organic: [{ title: "Fallback", link: "https://example.com/news", snippet: "ok" }] });
+  }, { timeoutMs: 25 });
+
+  assert.deepEqual(calls, ["https://api.tavily.com/search", "https://google.serper.dev/search"]);
+  assert.equal(result.ok, true);
+  if (result.ok && result.detectedType === "web") {
+    assert.equal(result.data.provider, "serper");
+    assert.equal(result.fallbackUsed, true);
+    assert.match(warningText(result), /Tavily request timed out after 25 ms/);
+  }
+});
+
+test("Serper response body timeout fails safely when Tavily is not configured", async () => {
+  const result = await omniSearch("latest news", "web", { SERPER_API_KEY: "serper-secret" }, async (_input, init) => {
+    return hangingResponse(init?.signal);
+  }, { timeoutMs: 25 });
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.error.code, "WEB_SEARCH_FAILED");
+    assert.match(warningText(result), /Serper request timed out after 25 ms/);
+  }
+});
+
+test("InternetDB body timeout is reported without crashing the IP route", async () => {
+  const result = await omniSearch("192.0.2.10", "ip", {}, async (_input, init) => {
+    return hangingResponse(init?.signal);
+  }, { timeoutMs: 25 });
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.error.code, "IP_OSINT_UNAVAILABLE");
+    assert.match(warningText(result), /InternetDB request timed out after 25 ms/);
+  }
+});
+
+test("Netlas body timeout is enforced after InternetDB fails", async () => {
+  const result = await omniSearch("192.0.2.11", "ip", { NETLAS_API_KEY: "netlas-secret" }, async (input, init) => {
+    if (String(input).startsWith("https://internetdb.shodan.io/")) {
+      return new Response("upstream error", { status: 502 });
+    }
+    return hangingResponse(init?.signal);
+  }, { timeoutMs: 25 });
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.error.code, "IP_OSINT_UNAVAILABLE");
+    assert.equal(result.fallbackUsed, true);
+    assert.match(warningText(result), /Netlas request timed out after 25 ms/);
+  }
+});
+
+test("crt.sh body timeout still returns partial domain data from AlienVault OTX", async () => {
+  const result = await omniSearch("example.com", "domain", {}, async (input, init) => {
+    if (new URL(String(input)).hostname === "crt.sh") return hangingResponse(init?.signal);
+    return Response.json({ pulse_info: { count: 0, pulses: [] } });
+  }, { timeoutMs: 25 });
+
+  assert.equal(result.ok, true);
+  if (result.ok && result.detectedType === "domain") {
+    assert.deepEqual(result.sourcesUsed, ["alienvault_otx"]);
+    assert.equal(result.data.threatIntel?.pulseCount, 0);
+    assert.match(warningText(result), /crt\.sh request timed out after 25 ms/);
+  }
+});
+
+test("AlienVault OTX body timeout still returns partial domain data from crt.sh", async () => {
+  const result = await omniSearch("example.com", "domain", {}, async (input, init) => {
+    if (new URL(String(input)).hostname === "otx.alienvault.com") return hangingResponse(init?.signal);
+    return Response.json([{ name_value: "www.example.com" }]);
+  }, { timeoutMs: 25 });
+
+  assert.equal(result.ok, true);
+  if (result.ok && result.detectedType === "domain") {
+    assert.deepEqual(result.sourcesUsed, ["crt.sh"]);
+    assert.deepEqual(result.data.subdomains, ["www.example.com"]);
+    assert.match(warningText(result), /AlienVault OTX request timed out after 25 ms/);
+  }
+});
+
+test("BreachDirectory body timeout returns a dedicated timeout error", async () => {
+  const result = await omniSearch("alice@example.com", "email", {
+    BREACH_DIRECTORY_API_KEY: "rapid-secret-key",
+  }, async (_input, init) => {
+    return hangingResponse(init?.signal);
+  }, { timeoutMs: 25 });
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.error.code, "LEAK_CHECK_TIMEOUT");
+    assert.match(result.error.message, /timed out/);
+  }
+  assert.equal(JSON.stringify(result).includes("rapid-secret-key"), false);
+});
+
+test("invalid JSON and empty provider bodies fall back instead of crashing", async () => {
+  const invalidJson = await omniSearch("news", "web", {
+    TAVILY_API_KEY: "tavily-secret",
+    SERPER_API_KEY: "serper-secret",
+  }, async (input) => {
+    if (String(input) === "https://api.tavily.com/search") return new Response("{not-json", { status: 200 });
+    return Response.json({ organic: [{ title: "Fallback", link: "https://example.com", snippet: "ok" }] });
+  });
+
+  assert.equal(invalidJson.ok, true);
+  if (invalidJson.ok && invalidJson.detectedType === "web") {
+    assert.equal(invalidJson.data.provider, "serper");
+    assert.match(warningText(invalidJson), /Tavily returned invalid JSON/);
+  }
+
+  const emptyBody = await omniSearch("news", "web", {
+    TAVILY_API_KEY: "tavily-secret",
+    SERPER_API_KEY: "serper-secret",
+  }, async (input) => {
+    if (String(input) === "https://api.tavily.com/search") return new Response("", { status: 200 });
+    return Response.json({ organic: [{ title: "Fallback", link: "https://example.com", snippet: "ok" }] });
+  });
+
+  assert.equal(emptyBody.ok, true);
+  if (emptyBody.ok && emptyBody.detectedType === "web") {
+    assert.equal(emptyBody.data.provider, "serper");
+    assert.match(warningText(emptyBody), /Tavily returned an empty body/);
+  }
+});

@@ -337,3 +337,81 @@ test("omniSearch endpoint validates payloads and routes IP OSINT without leaking
   );
   assert.equal(upstreamFailed.status, 502);
 });
+
+function hangingResponse(signal: AbortSignal | null | undefined, status = 200): Response {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const fail = () => controller.error(new DOMException("Aborted", "AbortError"));
+      if (signal?.aborted) fail();
+      else signal?.addEventListener("abort", fail, { once: true });
+    },
+  });
+  return new Response(stream, { status, headers: { "Content-Type": "application/json" } });
+}
+
+test("research times out while reading the Tavily body and does not leak the API key", async () => {
+  const response = await handleIntegrationRequest(
+    jsonRequest({ query: "slow provider" }),
+    "/api/research/search",
+    { TAVILY_API_KEY: "secret-tavily" },
+    async (_input, init) => hangingResponse(init?.signal),
+    "",
+    undefined,
+    25,
+  );
+  const raw = await response.text();
+  const body = JSON.parse(raw) as { code: string };
+  assert.equal(response.status, 504);
+  assert.equal(body.code, "RESEARCH_TIMEOUT");
+  assert.equal(raw.includes("secret-tavily"), false);
+});
+
+test("research rejects malformed provider JSON with a safe 502 response", async () => {
+  const response = await handleIntegrationRequest(
+    jsonRequest({ query: "bad json" }),
+    "/api/research/search",
+    { TAVILY_API_KEY: "secret-tavily" },
+    async () => new Response("{broken", { status: 200 }),
+  );
+  const raw = await response.text();
+  const body = JSON.parse(raw) as { code: string };
+  assert.equal(response.status, 502);
+  assert.equal(body.code, "RESEARCH_INVALID_RESPONSE");
+  assert.equal(raw.includes("secret-tavily"), false);
+});
+
+test("research maps an unavailable provider to 502 without exposing credentials", async () => {
+  const response = await handleIntegrationRequest(
+    jsonRequest({ query: "provider down" }),
+    "/api/research/search",
+    { TAVILY_API_KEY: "secret-tavily" },
+    async () => new Response("maintenance", { status: 503 }),
+  );
+  const raw = await response.text();
+  const body = JSON.parse(raw) as { code: string; providerStatus: number };
+  assert.equal(response.status, 502);
+  assert.equal(body.code, "RESEARCH_PROVIDER_ERROR");
+  assert.equal(body.providerStatus, 503);
+  assert.equal(raw.includes("secret-tavily"), false);
+});
+
+test("omni endpoint maps a BreachDirectory body timeout to 504", async () => {
+  const response = await handleIntegrationRequest(
+    new Request("https://badboy.test/api/research/omni", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "alice@example.com" }),
+    }),
+    "/api/research/omni",
+    { BREACH_DIRECTORY_API_KEY: "secret-breach" },
+    async (_input, init) => hangingResponse(init?.signal),
+    "",
+    undefined,
+    25,
+  );
+  const raw = await response.text();
+  const body = JSON.parse(raw) as { code: string };
+  assert.equal(response.status, 504);
+  assert.equal(body.code, "LEAK_CHECK_TIMEOUT");
+  assert.equal(raw.includes("secret-breach"), false);
+});

@@ -142,12 +142,46 @@ export type OmniSearchPayload =
 
 type Fetcher = typeof fetch;
 
-const REQUEST_TIMEOUT_MS = 10_000;
+export const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_QUERY_CHARS = 500;
 const MAX_WEB_RESULTS = 5;
 const MAX_SUBDOMAINS = 100;
 const MAX_PULSES = 10;
 const MAX_LEAK_ENTRIES = 25;
+const NULL_BODY_STATUS = new Set([101, 204, 205, 304]);
+
+export interface OmniSearchOptions {
+  /**
+   * Upper bound in milliseconds for the complete provider exchange: connection,
+   * response headers, and draining the response body. Exposed so tests can
+   * exercise the timeout path without waiting for the production default.
+   */
+  timeoutMs?: number;
+}
+
+/** Raised when a provider exchange exceeds its full-request deadline. */
+export class ProviderTimeoutError extends Error {
+  readonly provider: string;
+  readonly timeoutMs: number;
+
+  constructor(provider: string, timeoutMs: number) {
+    super(`${provider} request timed out after ${timeoutMs} ms.`);
+    this.name = "ProviderTimeoutError";
+    this.provider = provider;
+    this.timeoutMs = timeoutMs;
+  }
+}
+
+/** Raised when a provider response cannot be parsed or has the wrong shape. */
+export class ProviderResponseError extends Error {
+  readonly provider: string;
+
+  constructor(provider: string, reason: "invalid JSON" | "an empty body" | "an unexpected payload") {
+    super(`${provider} returned ${reason}.`);
+    this.name = "ProviderResponseError";
+    this.provider = provider;
+  }
+}
 
 // Non-backtracking regex patterns for IP, email, and domain label checks.
 const IPV4_REGEX = /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
@@ -223,13 +257,69 @@ export function detectOmniSearchType(
   return { ok: false, code: "INVALID_OMNI_TYPE", message: "type must be one of auto, web, ip, domain, or email." };
 }
 
-async function fetchWithTimeout(fetcher: Fetcher, input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const name = (error as { name?: unknown }).name;
+  return name === "AbortError" || name === "TimeoutError";
+}
+
+function resolveTimeoutMs(options?: OmniSearchOptions): number {
+  const value = options?.timeoutMs;
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return Math.min(Math.floor(value), 60_000);
+  }
+  return REQUEST_TIMEOUT_MS;
+}
+
+/**
+ * Fetch a provider response and drain its body inside the same timeout window.
+ * The timer is only cleared once the complete body has been read, so a slow or
+ * lying `Content-Length` cannot keep the Worker waiting after headers arrive.
+ */
+async function fetchWithTimeout(
+  fetcher: Fetcher,
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  provider = "Provider",
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<Response> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
   try {
-    return await fetcher(input, { ...init, signal: controller.signal });
+    const response = await fetcher(input, { ...init, signal: controller.signal });
+    const body = await response.arrayBuffer();
+    return new Response(NULL_BODY_STATUS.has(response.status) ? null : body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  } catch (error) {
+    if (timedOut || isAbortError(error)) {
+      throw new ProviderTimeoutError(provider, timeoutMs);
+    }
+    throw error;
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+async function readJsonResponse(response: Response, provider: string): Promise<unknown> {
+  const text = await response.text();
+  if (!text.trim()) throw new ProviderResponseError(provider, "an empty body");
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new ProviderResponseError(provider, "invalid JSON");
   }
 }
 
@@ -262,6 +352,7 @@ async function queryTavily(
   query: string,
   apiKey: string,
   fetcher: Fetcher,
+  timeoutMs: number,
 ): Promise<OmniWebData> {
   const response = await fetchWithTimeout(fetcher, "https://api.tavily.com/search", {
     method: "POST",
@@ -273,15 +364,14 @@ async function queryTavily(
       max_results: MAX_WEB_RESULTS,
       include_answer: true,
     }),
-  });
+  }, "Tavily", timeoutMs);
   if (!response.ok) {
     throw new Error(`Tavily returned HTTP ${response.status}.`);
   }
-  const payload = await response.json() as {
-    answer?: unknown;
-    results?: Array<{ title?: unknown; url?: unknown; content?: unknown; score?: unknown }>;
-  };
-  const results = (Array.isArray(payload.results) ? payload.results : []).flatMap((item) => {
+  const payload = asRecord(await readJsonResponse(response, "Tavily"));
+  const rawResults = Array.isArray(payload.results) ? payload.results : [];
+  const results = rawResults.flatMap((entry) => {
+    const item = asRecord(entry);
     const url = sanitizeHttpsUrl(item.url);
     if (!url || typeof item.title !== "string") return [];
     return [{
@@ -303,6 +393,7 @@ async function querySerper(
   query: string,
   apiKey: string,
   fetcher: Fetcher,
+  timeoutMs: number,
 ): Promise<OmniWebData> {
   const response = await fetchWithTimeout(fetcher, "https://google.serper.dev/search", {
     method: "POST",
@@ -312,24 +403,24 @@ async function querySerper(
       Accept: "application/json",
     },
     body: JSON.stringify({ q: query, num: MAX_WEB_RESULTS }),
-  });
+  }, "Serper", timeoutMs);
   if (!response.ok) {
     throw new Error(`Serper returned HTTP ${response.status}.`);
   }
-  const payload = await response.json() as {
-    answerBox?: { answer?: unknown; snippet?: unknown };
-    knowledgeGraph?: { description?: unknown };
-    organic?: Array<{ title?: unknown; link?: unknown; snippet?: unknown }>;
-  };
+  const payload = asRecord(await readJsonResponse(response, "Serper"));
+  const answerBox = asRecord(payload.answerBox);
+  const knowledgeGraph = asRecord(payload.knowledgeGraph);
   const answerCandidate =
-    typeof payload.answerBox?.answer === "string"
-      ? payload.answerBox.answer
-      : typeof payload.answerBox?.snippet === "string"
-        ? payload.answerBox.snippet
-        : typeof payload.knowledgeGraph?.description === "string"
-          ? payload.knowledgeGraph.description
+    typeof answerBox.answer === "string"
+      ? answerBox.answer
+      : typeof answerBox.snippet === "string"
+        ? answerBox.snippet
+        : typeof knowledgeGraph.description === "string"
+          ? knowledgeGraph.description
           : null;
-  const results = (Array.isArray(payload.organic) ? payload.organic : []).flatMap((item) => {
+  const rawOrganic = Array.isArray(payload.organic) ? payload.organic : [];
+  const results = rawOrganic.flatMap((entry) => {
+    const item = asRecord(entry);
     const url = sanitizeHttpsUrl(item.link);
     if (!url || typeof item.title !== "string") return [];
     return [{
@@ -351,37 +442,35 @@ async function queryNetlasHost(
   host: string,
   apiKey: string,
   fetcher: Fetcher,
+  timeoutMs: number,
 ): Promise<OmniNetlasSummary> {
   const response = await fetchWithTimeout(fetcher, `https://app.netlas.io/api/host/${encodeURIComponent(host)}/`, {
     headers: {
       Authorization: `Bearer ${apiKey}`,
       Accept: "application/json",
     },
-  });
+  }, "Netlas", timeoutMs);
   if (!response.ok) {
     throw new Error(`Netlas returned HTTP ${response.status}.`);
   }
-  const payload = await response.json() as {
-    ports?: unknown;
-    domains?: unknown;
-    whois?: { isp?: unknown; country?: unknown; org?: unknown };
-    geo?: { country?: unknown };
-    asn?: { name?: unknown };
-  };
+  const payload = asRecord(await readJsonResponse(response, "Netlas"));
+  const whois = asRecord(payload.whois);
+  const geo = asRecord(payload.geo);
+  const asn = asRecord(payload.asn);
   return {
     host,
     ports: numberList(payload.ports, 50),
     domains: stringList(payload.domains, 50, 253),
-    isp: typeof payload.whois?.isp === "string" ? payload.whois.isp.slice(0, 160) : null,
-    country: typeof payload.whois?.country === "string"
-      ? payload.whois.country.slice(0, 80)
-      : typeof payload.geo?.country === "string"
-        ? payload.geo.country.slice(0, 80)
+    isp: typeof whois.isp === "string" ? whois.isp.slice(0, 160) : null,
+    country: typeof whois.country === "string"
+      ? whois.country.slice(0, 80)
+      : typeof geo.country === "string"
+        ? geo.country.slice(0, 80)
         : null,
-    organization: typeof payload.whois?.org === "string"
-      ? payload.whois.org.slice(0, 160)
-      : typeof payload.asn?.name === "string"
-        ? payload.asn.name.slice(0, 160)
+    organization: typeof whois.org === "string"
+      ? whois.org.slice(0, 160)
+      : typeof asn.name === "string"
+        ? asn.name.slice(0, 160)
         : null,
   };
 }
@@ -391,6 +480,7 @@ async function handleWebSearch(
   requestedType: OmniSearchType,
   env: OmniSearchEnv,
   fetcher: Fetcher,
+  timeoutMs: number,
 ): Promise<OmniSearchPayload> {
   const retrievedAt = new Date().toISOString();
   const tavilyKey = env.TAVILY_API_KEY?.trim();
@@ -415,7 +505,7 @@ async function handleWebSearch(
 
   if (tavilyKey) {
     try {
-      const data = await queryTavily(query, tavilyKey, fetcher);
+      const data = await queryTavily(query, tavilyKey, fetcher, timeoutMs);
       return {
         ok: true,
         query,
@@ -433,7 +523,7 @@ async function handleWebSearch(
 
   if (serperKey) {
     try {
-      const data = await querySerper(query, serperKey, fetcher);
+      const data = await querySerper(query, serperKey, fetcher, timeoutMs);
       return {
         ok: true,
         query,
@@ -471,6 +561,7 @@ async function handleIpLookup(
   requestedType: OmniSearchType,
   env: OmniSearchEnv,
   fetcher: Fetcher,
+  timeoutMs: number,
 ): Promise<OmniSearchPayload> {
   const retrievedAt = new Date().toISOString();
   const warnings: string[] = [];
@@ -480,16 +571,9 @@ async function handleIpLookup(
   try {
     const response = await fetchWithTimeout(fetcher, `https://internetdb.shodan.io/${encodeURIComponent(ip)}`, {
       headers: { Accept: "application/json" },
-    });
+    }, "InternetDB", timeoutMs);
     if (response.ok) {
-      const payload = await response.json() as {
-        ip?: unknown;
-        ports?: unknown;
-        hostnames?: unknown;
-        cpes?: unknown;
-        vulns?: unknown;
-        tags?: unknown;
-      };
+      const payload = asRecord(await readJsonResponse(response, "InternetDB"));
       return {
         ok: true,
         query: ip,
@@ -515,13 +599,13 @@ async function handleIpLookup(
     } else {
       warnings.push(`InternetDB returned HTTP ${response.status}.`);
     }
-  } catch {
-    warnings.push("InternetDB request timed out or failed.");
+  } catch (error) {
+    warnings.push(error instanceof Error ? error.message : "InternetDB request timed out or failed.");
   }
 
   if (netlasKey) {
     try {
-      const netlas = await queryNetlasHost(ip, netlasKey, fetcher);
+      const netlas = await queryNetlasHost(ip, netlasKey, fetcher, timeoutMs);
       return {
         ok: true,
         query: ip,
@@ -585,16 +669,20 @@ async function handleIpLookup(
   };
 }
 
-async function queryCrtShSubdomains(domain: string, fetcher: Fetcher): Promise<{ subdomains: string[]; totalCertificates: number }> {
+async function queryCrtShSubdomains(
+  domain: string,
+  fetcher: Fetcher,
+  timeoutMs: number,
+): Promise<{ subdomains: string[]; totalCertificates: number }> {
   const response = await fetchWithTimeout(fetcher, `https://crt.sh/?q=${encodeURIComponent(domain)}&output=json`, {
     headers: { Accept: "application/json" },
-  });
+  }, "crt.sh", timeoutMs);
   if (!response.ok) {
     throw new Error(`crt.sh returned HTTP ${response.status}.`);
   }
-  const payload = await response.json() as unknown;
+  const payload = await readJsonResponse(response, "crt.sh");
   if (!Array.isArray(payload)) {
-    throw new Error("crt.sh returned an unexpected payload.");
+    throw new ProviderResponseError("crt.sh", "an unexpected payload");
   }
   const uniqueSubdomains = new Set<string>();
   for (const entry of payload) {
@@ -614,40 +702,31 @@ async function queryCrtShSubdomains(domain: string, fetcher: Fetcher): Promise<{
   };
 }
 
-async function queryAlienVaultOtx(domain: string, fetcher: Fetcher): Promise<NonNullable<OmniDomainData["threatIntel"]>> {
+async function queryAlienVaultOtx(
+  domain: string,
+  fetcher: Fetcher,
+  timeoutMs: number,
+): Promise<NonNullable<OmniDomainData["threatIntel"]>> {
   const response = await fetchWithTimeout(
     fetcher,
     `https://otx.alienvault.com/api/v1/indicators/domain/${encodeURIComponent(domain)}/general`,
     { headers: { Accept: "application/json" } },
+    "AlienVault OTX",
+    timeoutMs,
   );
   if (!response.ok) {
     throw new Error(`AlienVault OTX returned HTTP ${response.status}.`);
   }
-  const payload = await response.json() as {
-    alexa?: unknown;
-    whois?: unknown;
-    pulse_info?: {
-      count?: unknown;
-      pulses?: Array<{
-        id?: unknown;
-        name?: unknown;
-        description?: unknown;
-        tags?: unknown;
-        adversary?: unknown;
-        malware_families?: unknown;
-        created?: unknown;
-      }>;
-    };
-  };
-  const rawPulses = Array.isArray(payload.pulse_info?.pulses) ? payload.pulse_info.pulses : [];
-  const pulses = rawPulses.slice(0, MAX_PULSES).flatMap((pulse) => {
-    if (!pulse || typeof pulse.name !== "string") return [];
+  const payload = asRecord(await readJsonResponse(response, "AlienVault OTX"));
+  const pulseInfo = asRecord(payload.pulse_info);
+  const pulses = (Array.isArray(pulseInfo.pulses) ? pulseInfo.pulses : []).slice(0, MAX_PULSES).flatMap((entry) => {
+    const pulse = asRecord(entry);
+    if (typeof pulse.name !== "string") return [];
     const families = Array.isArray(pulse.malware_families)
-      ? pulse.malware_families.flatMap((item) => {
-          if (typeof item === "string") return [item.slice(0, 80)];
-          if (item && typeof item === "object" && typeof (item as { display_name?: unknown }).display_name === "string") {
-            return [((item as { display_name: string }).display_name).slice(0, 80)];
-          }
+      ? pulse.malware_families.flatMap((family) => {
+          if (typeof family === "string") return [family.slice(0, 80)];
+          const nested = asRecord(family);
+          if (typeof nested.display_name === "string") return [nested.display_name.slice(0, 80)];
           return [];
         }).slice(0, 10)
       : [];
@@ -662,8 +741,8 @@ async function queryAlienVaultOtx(domain: string, fetcher: Fetcher): Promise<Non
     }];
   });
   return {
-    pulseCount: typeof payload.pulse_info?.count === "number" && Number.isFinite(payload.pulse_info.count)
-      ? payload.pulse_info.count
+    pulseCount: typeof pulseInfo.count === "number" && Number.isFinite(pulseInfo.count)
+      ? pulseInfo.count
       : pulses.length,
     pulses,
     alexa: sanitizeHttpsUrl(payload.alexa) ?? (typeof payload.alexa === "string" ? payload.alexa.slice(0, 240) : null),
@@ -676,14 +755,15 @@ async function handleDomainLookup(
   requestedType: OmniSearchType,
   env: OmniSearchEnv,
   fetcher: Fetcher,
+  timeoutMs: number,
 ): Promise<OmniSearchPayload> {
   const retrievedAt = new Date().toISOString();
   const warnings: string[] = [];
   const sourcesUsed: string[] = [];
 
   const [crtResult, otxResult] = await Promise.allSettled([
-    queryCrtShSubdomains(domain, fetcher),
-    queryAlienVaultOtx(domain, fetcher),
+    queryCrtShSubdomains(domain, fetcher, timeoutMs),
+    queryAlienVaultOtx(domain, fetcher, timeoutMs),
   ]);
 
   let subdomains: string[] = [];
@@ -709,7 +789,7 @@ async function handleDomainLookup(
   const netlasKey = env.NETLAS_API_KEY?.trim();
   if ((crtResult.status === "rejected" || otxResult.status === "rejected") && netlasKey) {
     try {
-      netlas = await queryNetlasHost(domain, netlasKey, fetcher);
+      netlas = await queryNetlasHost(domain, netlasKey, fetcher, timeoutMs);
       sourcesUsed.push("netlas");
       fallbackUsed = true;
     } catch (error) {
@@ -759,6 +839,7 @@ async function handleEmailLeakCheck(
   requestedType: OmniSearchType,
   env: OmniSearchEnv,
   fetcher: Fetcher,
+  timeoutMs: number,
 ): Promise<OmniSearchPayload> {
   const retrievedAt = new Date().toISOString();
   const apiKey = env.BREACH_DIRECTORY_API_KEY?.trim();
@@ -786,7 +867,7 @@ async function handleEmailLeakCheck(
         "X-RapidAPI-Host": "breachdirectory.p.rapidapi.com",
         Accept: "application/json",
       },
-    });
+    }, "BreachDirectory", timeoutMs);
     if (!response.ok) {
       return {
         ok: false,
@@ -803,19 +884,11 @@ async function handleEmailLeakCheck(
       };
     }
 
-    const payload = await response.json() as {
-      success?: unknown;
-      found?: unknown;
-      result?: Array<{
-        sources?: unknown;
-        password?: unknown;
-        hash?: unknown;
-        sha1?: unknown;
-      }>;
-    };
+    const payload = asRecord(await readJsonResponse(response, "BreachDirectory"));
     const rawEntries = Array.isArray(payload.result) ? payload.result : [];
     const sourceSet = new Set<string>();
-    const entries: OmniEmailLeakEntry[] = rawEntries.slice(0, MAX_LEAK_ENTRIES).map((entry) => {
+    const entries: OmniEmailLeakEntry[] = rawEntries.slice(0, MAX_LEAK_ENTRIES).map((rawEntry) => {
+      const entry = asRecord(rawEntry);
       const sources = stringList(entry.sources, 10, 120);
       for (const source of sources) sourceSet.add(source);
       // Do not echo raw leaked passwords into model context or logs.
@@ -842,7 +915,9 @@ async function handleEmailLeakCheck(
       },
       retrievedAt,
     };
-  } catch {
+  } catch (error) {
+    const timedOut = error instanceof ProviderTimeoutError;
+    const malformed = error instanceof ProviderResponseError;
     return {
       ok: false,
       query: email,
@@ -851,8 +926,12 @@ async function handleEmailLeakCheck(
       sourcesUsed: [],
       fallbackUsed: false,
       error: {
-        code: "LEAK_CHECK_UNAVAILABLE",
-        message: "BreachDirectory request timed out or could not connect.",
+        code: timedOut ? "LEAK_CHECK_TIMEOUT" : malformed ? "LEAK_CHECK_PROVIDER_ERROR" : "LEAK_CHECK_UNAVAILABLE",
+        message: timedOut
+          ? "BreachDirectory request timed out."
+          : malformed
+            ? "BreachDirectory returned an unreadable response."
+            : "BreachDirectory request timed out or could not connect.",
       },
       retrievedAt,
     };
@@ -867,6 +946,7 @@ export async function omniSearch(
   type: OmniSearchType = "auto",
   env: OmniSearchEnv = {},
   fetcher: Fetcher = fetch,
+  options: OmniSearchOptions = {},
 ): Promise<OmniSearchPayload> {
   const detection = detectOmniSearchType(query, type);
   if (!detection.ok) {
@@ -882,9 +962,10 @@ export async function omniSearch(
     };
   }
 
+  const timeoutMs = resolveTimeoutMs(options);
   const { detectedType, normalizedQuery } = detection;
-  if (detectedType === "ip") return handleIpLookup(normalizedQuery, type, env, fetcher);
-  if (detectedType === "domain") return handleDomainLookup(normalizedQuery, type, env, fetcher);
-  if (detectedType === "email") return handleEmailLeakCheck(normalizedQuery, type, env, fetcher);
-  return handleWebSearch(normalizedQuery, type, env, fetcher);
+  if (detectedType === "ip") return handleIpLookup(normalizedQuery, type, env, fetcher, timeoutMs);
+  if (detectedType === "domain") return handleDomainLookup(normalizedQuery, type, env, fetcher, timeoutMs);
+  if (detectedType === "email") return handleEmailLeakCheck(normalizedQuery, type, env, fetcher, timeoutMs);
+  return handleWebSearch(normalizedQuery, type, env, fetcher, timeoutMs);
 }
