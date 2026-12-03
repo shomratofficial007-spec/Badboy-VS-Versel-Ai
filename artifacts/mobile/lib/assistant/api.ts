@@ -10,7 +10,7 @@ import { evaluateSafeExpression, isFreeOpenRouterModel, LocalAgenticWorkflowErro
 // unrelated legacy Voice-Memory-Assistant Worker.
 import { apiUrl } from "./ownerJsonRequest";
 import { DEFAULT_AGENT_PLUGIN_IDS, type AgentPluginId } from "./pluginCatalog";
-import { buildLocalTemporalContext, formatLocalTemporalContextForPrompt } from "./temporalContext";
+import { buildDeviceClock, formatDeviceClockForPrompt } from "./liveClock";
 async function ownerAuthorizationHeader(): Promise<string> {
   const token = await getOwnerToken();
   if (!token) {
@@ -407,14 +407,14 @@ async function executeLocalAgentTool(name: string, rawArguments: string): Promis
     }
     if (name === 'current_datetime') {
       requireExactKeys(args, []);
-      const temporal = buildLocalTemporalContext();
+      const clock = buildDeviceClock();
       return {
         ok: true,
         result: {
-          ...temporal,
+          ...clock,
           // Keep the original fields for older local prompts/parsers.
-          iso: temporal.isoLocal,
-          timezone: temporal.timeZone,
+          iso: clock.isoLocal,
+          timezone: clock.timeZone,
         },
       };
     }
@@ -701,8 +701,8 @@ export async function streamAgenticReply(
   const safeSkillContext = skillContext.trim().slice(0, 4000);
   const toolIntent = isToolIntentMessage(message);
   const workflowMode: 'single' | 'tools' | 'multi' = settings.developerMode ? 'multi' : toolIntent ? 'tools' : 'single';
-  const temporalContext = formatLocalTemporalContextForPrompt(buildLocalTemporalContext());
-  const personalityWithTemporalContext = `${settings.personality}\n\n${temporalContext}`;
+  const deviceClock = formatDeviceClockForPrompt(buildDeviceClock());
+  const personalityWithTemporalContext = `${settings.personality}\n\n${deviceClock}`;
   const sendAgenticRequest = async (
     providerId: typeof selectedProvider,
     baseUrl: string,
