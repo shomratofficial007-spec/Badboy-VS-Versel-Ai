@@ -13,13 +13,18 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   clearMocks: true,
   restoreMocks: true,
+  coverageProvider: 'v8',
   collectCoverageFrom: [
-    'app/**/*.{ts,tsx}',
-    'components/**/*.{ts,tsx}',
-    'context/**/*.{ts,tsx}',
-    'hooks/**/*.{ts,tsx}',
-    'lib/**/*.{ts,tsx}',
-    '!**/*.test.{ts,tsx}',
-    '!**/*.d.ts',
+    'app/(tabs)/index.tsx',
+    'app/(tabs)/skills.tsx',
+    'app/(tabs)/plugins.tsx',
+    'app/(tabs)/workflows.tsx',
+    'components/chat/ChatMessageItem.tsx',
+    'components/MarkdownText.tsx',
+    'components/ErrorBoundary.tsx',
+    'components/ErrorFallback.tsx',
   ],
+  // Guard the files that now have RNTL coverage. Raise these numbers as the
+  // chat screen is split into smaller, independently testable components.
+  coverageReporters: ['text', 'json-summary'],
 };

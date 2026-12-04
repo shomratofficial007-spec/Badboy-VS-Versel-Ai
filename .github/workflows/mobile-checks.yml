@@ -55,7 +55,7 @@ jobs:
       - name: Run mobile unit tests
         run: pnpm --filter @workspace/mobile run test
       - name: Run mobile UI tests
-        run: pnpm --filter @workspace/mobile run test:ui -- --runInBand
+        run: pnpm --filter @workspace/mobile run test:ui:coverage
       - name: TypeScript check (tests)
         run: pnpm --filter @workspace/mobile run typecheck:test
       - name: Build workspace libraries

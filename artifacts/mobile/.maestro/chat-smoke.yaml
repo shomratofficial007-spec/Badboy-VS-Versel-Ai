@@ -1,0 +1,22 @@
+appId: com.badboyai.assistant
+name: Chat smoke (signed in)
+---
+# Requires a real owner token and a reachable backend:
+#   MAESTRO_OWNER_TOKEN=... maestro test .maestro/chat-smoke.yaml
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Paste Owner Token"
+    commands:
+      - tapOn: "Owner Token"
+      - inputText: ${MAESTRO_OWNER_TOKEN}
+      - tapOn: "Login Now"
+- extendedWaitUntil:
+    visible: "Welcome to"
+    timeout: 30000
+- tapOn: "আপনার প্রশ্ন"
+- inputText: "Hello Badboy"
+- tapOn: "পাঠান"
+# The welcome card unmounts as soon as the first user message is rendered.
+- assertNotVisible: "Welcome to"

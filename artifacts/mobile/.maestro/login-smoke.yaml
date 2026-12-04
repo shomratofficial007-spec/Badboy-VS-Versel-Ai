@@ -1,0 +1,12 @@
+appId: com.badboyai.assistant
+name: Owner login smoke
+---
+# No backend token is needed: a malformed token is rejected locally.
+- launchApp:
+    clearState: true
+- assertVisible: "OWNER LOGIN"
+- tapOn: "Owner Token"
+- inputText: "short-token"
+- tapOn: "Login Now"
+- assertVisible:
+    text: ".*ফরম্যাট সঠিক নয়.*"
