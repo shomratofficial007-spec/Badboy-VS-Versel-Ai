@@ -1,65 +1,33 @@
-# Draft: UI testability (Chat)
+# UI testability (Chat)
 
-Branch: `draft/ui-testability-chat`  
-Status: **Draft PR — do not merge without Owner review + local tests**
+Branch: `draft/ui-testability-chat`
+Status: **implemented — do not merge without Owner review + local tests**
 
-## Already on this branch
+## What this branch now does
 
-- `artifacts/mobile/components/chat/ChatMessageItem.tsx`
-- `artifacts/mobile/__tests__/ChatMessageItem.test.ts`
-- `artifacts/mobile/__tests__/chat.screen.test.ts`
-- `artifacts/mobile/jest.config.js` (optional future RNTL)
+- Runs the existing logic tests with the built-in `node:test` runner (`pnpm --filter @workspace/mobile test`).
+- Adds a separate Jest + `jest-expo` + React Native Testing Library suite (`pnpm --filter @workspace/mobile run test:ui`).
+- Wires the extracted `ChatMessageItem` component into `app/(tabs)/index.tsx` so chat bubbles can be tested in isolation.
+- Replaces the old SSR chat tests (they imported the real screen and crashed on the `badboy-chat-hero.jpg` asset) with RNTL tests.
 
-## Still required in `artifacts/mobile/app/(tabs)/index.tsx`
+## Test files
 
-Large-file push of the full Chat screen was deferred. Apply this minimal wire-up locally (behavior unchanged):
+- `__tests__/ChatMessageItem.rntl.test.tsx` — bubble rendering, actions, attachments, YouTube intent, speaking state.
+- `__tests__/chat.screen.rntl.test.tsx` — composer, sending, streaming, Expert Review, error state.
+- `__tests__/helpers/assistantContextMock.tsx` — shared Assistant context test double.
 
-1. Add import after MarkdownText:
-
-```ts
-import { ChatMessageItem } from '@/components/chat/ChatMessageItem';
-```
-
-2. Replace `const renderMessage = ({ item }: { item: ChatMessage }) => { ... };` with:
-
-```ts
-const renderMessage = ({ item }: { item: ChatMessage }) => (
-  <ChatMessageItem
-    item={item}
-    colors={colors}
-    busy={busy}
-    voiceOutputEnabled={settings.voiceOutputEnabled}
-    speakingMessageId={speakingMessageId}
-    onOpenYouTube={(webUrl, appUrl) => {
-      void openYouTubeUrl(webUrl, appUrl);
-    }}
-    onPlayMessage={(message) => {
-      void playMessage(message);
-    }}
-    onShareMessage={(message) => {
-      void shareMessage(message);
-    }}
-    onExpertReview={(content) => {
-      setExpertReviewDraft(content);
-      router.push('/(tabs)/settings' as never);
-    }}
-    onRegenerate={(message) => {
-      void regenerateAnswer(message);
-    }}
-  />
-);
-```
-
-## Verify
+## Commands
 
 ```bash
-pnpm --filter @workspace/mobile test
-pnpm run typecheck
+pnpm --filter @workspace/mobile run test
+pnpm --filter @workspace/mobile run test:ui
+pnpm --filter @workspace/mobile run typecheck
+pnpm --filter @workspace/mobile run typecheck:test
 ```
 
-## Out of scope (future, unchanged by this draft)
+## Out of scope (future)
 
-- Full RNTL migration
 - Full Settings/Chat screen split
 - DEFAULT_SETTINGS tarmac default fix
 - cleartext / SYSTEM_ALERT_WINDOW policy fixes
+- E2E/device tests and coverage gates

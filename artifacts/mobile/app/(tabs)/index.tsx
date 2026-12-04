@@ -28,10 +28,9 @@ import {
 // Adaptive keyboard avoiding on every platform and every screen size (works with the app-wide KeyboardProvider).
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { BadboyLogo } from '@/components/BadboyLogo';
-import { MarkdownText } from '@/components/MarkdownText';
+import { ChatMessageItem } from '@/components/chat/ChatMessageItem';
 import {
   cleanSongQuery,
-  extractYouTubeIntent,
   getYouTubeUrls,
   isGeneralMusicRequest,
 } from '@/lib/assistant/youtube';
@@ -1480,83 +1479,31 @@ export default function ChatScreen() {
     }
   };
 
-  const renderMessage = ({ item }: { item: ChatMessage }) => {
-    const isUser = item.role === 'user';
-    const ytIntent = !isUser ? extractYouTubeIntent(item.content) : null;
-
-    return (
-      <View style={[styles.messageRow, isUser && styles.userRow]}>
-        <View
-          style={[
-            styles.messageBubble,
-            {
-              backgroundColor: isUser ? colors.primary : colors.card,
-              borderColor: isUser ? colors.primary : colors.border,
-            },
-            isUser && styles.userBubble,
-          ]}
-        >
-          <MarkdownText selectable style={{ color: isUser ? colors.primaryForeground : colors.foreground, fontSize: 15, lineHeight: 22 }}>
-            {item.content || (busy && item.role === 'assistant' ? 'Badboy ভাবছে…' : '')}
-          </MarkdownText>
-          {item.attachments?.length ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-              {item.attachments.map((attachment) => (
-                <View key={attachment.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5, backgroundColor: isUser ? 'rgba(255,255,255,0.16)' : colors.secondary }}>
-                  <Feather name="paperclip" size={12} color={isUser ? colors.primaryForeground : colors.mutedForeground} />
-                  <Text numberOfLines={1} style={{ maxWidth: 150, color: isUser ? colors.primaryForeground : colors.foreground, fontSize: 11 }}>{attachment.name}</Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
-          {ytIntent ? (
-            <Pressable
-              onPress={() => void openYouTubeUrl(ytIntent.url, ytIntent.appUrl)}
-              style={({ pressed }) => [
-                styles.ytButton,
-                { backgroundColor: colors.destructive, opacity: pressed ? 0.8 : 1 },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={`YouTube-এ ${ytIntent.query} খুলুন`}
-            >
-              <Feather name="youtube" size={16} color="#ffffff" />
-              <Text style={styles.ytButtonText}>YouTube-এ "{ytIntent.query}" প্লে করুন</Text>
-            </Pressable>
-          ) : null}
-          {!isUser && item.content.trim() ? (
-            <View style={styles.messageActions}>
-              {settings.voiceOutputEnabled ? (
-                <Pressable onPress={() => playMessage(item)} accessibilityRole="button" accessibilityLabel={speakingMessageId === item.id ? 'পড়া বন্ধ করুন' : 'উত্তর পড়ে শুনুন'} style={[styles.messageAction, { borderColor: colors.border }]}>
-                  <Feather name={speakingMessageId === item.id ? 'volume-x' : 'volume-2'} size={13} color={colors.mutedForeground} />
-                  <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>{speakingMessageId === item.id ? 'বন্ধ' : 'শুনুন'}</Text>
-                </Pressable>
-              ) : null}
-              <Pressable onPress={() => { void shareMessage(item); }} accessibilityRole="button" accessibilityLabel="উত্তর শেয়ার করুন" style={[styles.messageAction, { borderColor: colors.border }]}>
-                <Feather name="share-2" size={13} color={colors.mutedForeground} />
-                <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>শেয়ার</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  setExpertReviewDraft(item.content);
-                  router.push('/(tabs)/settings' as never);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Expert Review-এ পাঠান"
-                style={[styles.messageAction, { borderColor: colors.border }]}
-              >
-                <Feather name="clipboard" size={13} color={colors.mutedForeground} />
-                <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>Expert Review</Text>
-              </Pressable>
-              <Pressable onPress={() => void regenerateAnswer(item)} disabled={busy} accessibilityRole="button" accessibilityLabel="উত্তর আবার তৈরি করুন" style={[styles.messageAction, { borderColor: colors.border, opacity: busy ? 0.5 : 1 }]}>
-                <Feather name="refresh-cw" size={13} color={colors.mutedForeground} />
-                <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>আবার উত্তর</Text>
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
-      </View>
-    );
-  };
+  const renderMessage = ({ item }: { item: ChatMessage }) => (
+    <ChatMessageItem
+      item={item}
+      colors={colors}
+      busy={busy}
+      voiceOutputEnabled={settings.voiceOutputEnabled}
+      speakingMessageId={speakingMessageId}
+      onOpenYouTube={(webUrl, appUrl) => {
+        void openYouTubeUrl(webUrl, appUrl);
+      }}
+      onPlayMessage={(message) => {
+        void playMessage(message);
+      }}
+      onShareMessage={(message) => {
+        void shareMessage(message);
+      }}
+      onExpertReview={(content) => {
+        setExpertReviewDraft(content);
+        router.push('/(tabs)/settings' as never);
+      }}
+      onRegenerate={(message) => {
+        void regenerateAnswer(message);
+      }}
+    />
+  );
 
   return (
     <KeyboardAvoidingView
@@ -2134,26 +2081,6 @@ const styles = StyleSheet.create({
   toolsGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, columnGap: 4, justifyContent: 'space-between' },
   toolTile: { width: '23%', minHeight: 78, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 3 },
   messageList: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
-  messageRow: { width: '100%', alignItems: 'flex-start', marginVertical: 4 },
-  userRow: { alignItems: 'flex-end' },
-  messageBubble: { maxWidth: '85%', paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1 },
-  userBubble: { borderBottomRightRadius: 4 },
-  ytButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-  },
-  ytButtonText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  messageActions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 7, marginLeft: 3 },
-  messageAction: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
   improveButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, marginTop: 4 },
   errorBox: { marginHorizontal: 12, marginBottom: 8, borderRadius: 10, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
   composer: { marginHorizontal: 12, borderWidth: 1, borderRadius: 20, minHeight: 52, maxHeight: 130, paddingHorizontal: 8, paddingVertical: 6, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
