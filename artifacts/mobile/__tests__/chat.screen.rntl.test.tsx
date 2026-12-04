@@ -641,4 +641,69 @@ describe('ChatScreen UI', () => {
       expect(button).toHaveAccessibleName();
     }
   });
+
+  it('navigates to Settings from the side drawer', async () => {
+    await render(
+      <AssistantMockProvider>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('সাইড মেনু খুলুন'));
+    expect(screen.getByText('সেটিংস')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('সেটিংস'));
+
+    expect(mockRouter.push).toHaveBeenCalledWith('/(tabs)/settings');
+    expect(screen.queryByText('সাহায্য ও অ্যাপের তথ্য')).not.toBeOnTheScreen();
+  });
+
+  it('filters the chat history modal by the search text', async () => {
+    await render(
+      <AssistantMockProvider initialMessages={[previousQuestion, previousAnswer]}>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('সাইড মেনু খুলুন'));
+    await fireEvent.press(screen.getByText('চ্যাট খুঁজুন'));
+
+    const search = screen.getByPlaceholderText('এই কথোপকথনে খুঁজুন...');
+    expect(search).toBeOnTheScreen();
+    expect(screen.getAllByText('আগের উত্তর')).toHaveLength(2);
+
+    await fireEvent.changeText(search, 'নেই');
+    expect(screen.getByText('কোনো মিল পাওয়া যায়নি।')).toBeOnTheScreen();
+    expect(screen.getAllByText('আগের উত্তর')).toHaveLength(1);
+  });
+
+  it('inserts a tool label into the composer from the tools sheet', async () => {
+    await render(
+      <AssistantMockProvider>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('সব AI Tools খুলুন'));
+    expect(screen.getByText('Badboy AI Tools')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('Code Helper'));
+
+    expect(screen.getByTestId('chat-input').props.value).toBe('Code Helper');
+    expect(screen.queryByText('Badboy AI Tools')).not.toBeOnTheScreen();
+  });
+
+  it('persists a language change from the header', async () => {
+    await render(
+      <AssistantMockProvider>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('ভাষা পরিবর্তন করুন'));
+
+    expect(mockAssistantState.settingsUpdates).toEqual([
+      { voiceLanguage: expect.any(String) },
+    ]);
+  });
 });

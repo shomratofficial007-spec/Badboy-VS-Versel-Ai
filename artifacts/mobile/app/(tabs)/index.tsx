@@ -13,22 +13,22 @@ import {
   FlatList,
   Keyboard,
   Linking,
-  Image,
-  Modal,
   Platform,
-  ScrollView,
   Pressable,
   Share,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
 // Adaptive keyboard avoiding on every platform and every screen size (works with the app-wide KeyboardProvider).
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { BadboyLogo } from '@/components/BadboyLogo';
+import { ChatComposer } from '@/components/chat/ChatComposer';
+import { ChatDrawer } from '@/components/chat/ChatDrawer';
+import { ChatHeader } from '@/components/chat/ChatHeader';
 import { ChatMessageItem } from '@/components/chat/ChatMessageItem';
+import { ChatModal } from '@/components/chat/ChatModal';
+import { ChatWelcome } from '@/components/chat/ChatWelcome';
 import {
   cleanSongQuery,
   getYouTubeUrls,
@@ -56,7 +56,6 @@ import type { ChatMessage } from '@/lib/assistant/types';
 import { useColors } from '@/hooks/useColors';
 import { isNearLatestMessageList } from '@/lib/assistant/chatHistoryScroll';
 import { getResponsiveScale, shouldUseCompactLayout } from '@/lib/assistant/responsiveLayout';
-import { getComposerPrimaryAction } from '@/lib/assistant/composerActions';
 import { dismissKeyboardOnBack } from '@/lib/assistant/keyboardBehavior';
 import { getOfflineWakeWordStatus, startOfflineWakeWord, stopOfflineWakeWord, subscribeToWakeWord, subscribeToWakeWordStatus } from '@/lib/assistant/wakeWord';
 import { getActiveCustomSkillContext } from '@/lib/assistant/skillStorage';
@@ -659,6 +658,14 @@ export default function ChatScreen() {
       setAttachmentBusy(false);
     }
   }, [attachmentBusy, pendingAttachments?.length]);
+
+  const removePendingAttachment = useCallback((attachment: AgenticAttachmentInput) => {
+    setPendingAttachments((current) => (current ?? []).filter((item) => item.reference.id !== attachment.reference.id));
+    void deleteAttachment(attachment.reference.id).catch((cause) => {
+      setPendingAttachments((current) => [...(current ?? []), attachment].slice(0, 4));
+      setError(cause instanceof Error ? cause.message : 'Attachment মুছতে সমস্যা হয়েছে।');
+    });
+  }, [setError]);
 
   const sendMessage = useCallback(async (rawText: string): Promise<boolean> => {
     const text = rawText.trim();
@@ -1512,317 +1519,119 @@ export default function ChatScreen() {
       automaticOffset
       keyboardVerticalOffset={0}
     >
-      {/* Badboy Futuristic Top Bar */}
-      <View
-        style={[
-          styles.header,
-          {
-            paddingHorizontal: compactLayout ? 8 : 14,
-            paddingTop: 8,
-            backgroundColor: colors.card,
-            borderBottomColor: colors.border,
-          },
-        ]}
-      >
-        <Pressable onPress={() => setDrawerOpen(true)} accessibilityRole="button" accessibilityLabel="সাইড মেনু খুলুন" style={[styles.iconButton, { backgroundColor: colors.secondary, marginRight: 8 }]}>
-          <Feather name="menu" size={20} color={colors.foreground} />
-        </Pressable>
-        <View style={styles.brand}>
-          <Animated.View style={[{ transform: [{ scale: corePulse }] }]}>
-            <BadboyLogo size={38} />
-          </Animated.View>
-          <View>
-            <View style={styles.titleRow}>
-              <Text style={[styles.brandTitle, { color: colors.foreground }]}>Badboy AI</Text>
-              <View style={[styles.statusBadge, { backgroundColor: getStatusColor() }]}>
-                <Text style={styles.statusBadgeText}>{getStatusText()}</Text>
-              </View>
-            </View>
-            <Text style={[styles.brandSub, { color: colors.mutedForeground }]}>
-              {settings.developerMode ? 'Developer Mode · Auto Skills Active' : settings.onlineAI ? 'তোমার AI সহকারী' : 'অফলাইন মোড'}
-            </Text>
-          </View>
-        </View>
+      <ChatHeader
+        colors={colors}
+        compactLayout={compactLayout}
+        pulse={corePulse}
+        developerMode={settings.developerMode}
+        onlineAI={settings.onlineAI}
+        localOmniRouteEnabled={settings.localOmniRouteEnabled}
+        aiProvider={settings.aiProvider}
+        localOmniRouteModel={settings.localOmniRouteModel}
+        aiModel={settings.aiModel}
+        languageLabel={getVoiceLanguageLabel(selectedLang)}
+        statusText={getStatusText()}
+        statusColor={getStatusColor()}
+        onOpenDrawer={() => setDrawerOpen(true)}
+        onOpenSettings={() => router.push('/(tabs)/settings' as never)}
+        onOpenTools={() => setDrawerModal('tools')}
+        onOpenOptions={showChatOptions}
+        onToggleLanguage={() => {
+          const nextLang = toggleQuickVoiceLanguage(selectedLang);
+          setSelectedLang(nextLang);
+          updateSettings({ voiceLanguage: nextLang });
+        }}
+        onNewChat={startNewChat}
+      />
 
-        <Pressable
-          onPress={() => router.push('/(tabs)/settings' as never)}
-          accessibilityRole="button"
-          accessibilityLabel="Settings"
-          style={[styles.iconButton, { backgroundColor: colors.secondary, marginLeft: 6 }]}
-        >
-          <Feather name="settings" size={19} color={colors.primary} />
-        </Pressable>
+      <ChatDrawer
+        open={drawerOpen}
+        colors={colors}
+        insets={insets}
+        onClose={() => setDrawerOpen(false)}
+        onNewChat={() => {
+          setDrawerOpen(false);
+          startNewChat();
+        }}
+        onSearch={() => {
+          setDrawerOpen(false);
+          setChatSearch('');
+          setDrawerModal('search');
+        }}
+        onHistory={() => {
+          setDrawerOpen(false);
+          setDrawerModal('history');
+        }}
+        onOptions={() => {
+          setDrawerOpen(false);
+          setDrawerModal('options');
+        }}
+        onSettings={() => {
+          setDrawerOpen(false);
+          router.push('/(tabs)/settings' as never);
+        }}
+        onAiStyle={() => {
+          setDrawerOpen(false);
+          chooseAiStyle();
+        }}
+        onCreative={() => {
+          setDrawerOpen(false);
+          showCreativeOptions();
+        }}
+        onHelp={() => {
+          setDrawerOpen(false);
+          Alert.alert('Badboy AI', 'ব্যক্তিগত AI সহকারী • Cloudflare');
+        }}
+      />
 
-        <Pressable onPress={() => setDrawerModal('tools')} accessibilityRole="button" accessibilityLabel="সব AI Tools খুলুন" style={[styles.iconButton, { backgroundColor: colors.secondary, marginLeft: 6 }]}>
-          <Feather name="grid" size={19} color={colors.primary} />
-        </Pressable>
-        {/* ChatGPT-style chat options */}
-        <Pressable onPress={showChatOptions} accessibilityRole="button" accessibilityLabel="চ্যাট অপশন খুলুন" style={[styles.iconButton, { backgroundColor: colors.secondary, marginLeft: 6 }]}>
-          <Feather name="more-horizontal" size={19} color={colors.foreground} />
-        </Pressable>
-
-        {/* Language Selector Toggle */}
-        <Pressable
-          onPress={() => {
-            const nextLang = toggleQuickVoiceLanguage(selectedLang);
-            setSelectedLang(nextLang);
-            updateSettings({ voiceLanguage: nextLang });
-          }}
-          style={[styles.langToggle, { borderColor: colors.border, backgroundColor: colors.secondary }]}
-          accessibilityRole="button"
-          accessibilityLabel="ভাষা পরিবর্তন করুন"
-        >
-          <Text style={[styles.langText, { color: colors.primary }]}>
-            {getVoiceLanguageLabel(selectedLang)}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="নতুন চ্যাট শুরু করুন"
-          onPress={startNewChat}
-          style={[styles.iconButton, { backgroundColor: colors.secondary, marginLeft: 4 }]}
-        >
-          <Feather name="plus" size={19} color={colors.foreground} />
-        </Pressable>
-      </View>
-
-
-      <View style={[styles.providerStrip, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Pressable onPress={() => router.push('/(tabs)/settings' as never)} accessibilityRole="button" accessibilityLabel="AI Provider: OpenRouter" style={styles.providerCell}>
-          <Feather name="hexagon" size={18} color={colors.primary} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.providerLabel, { color: colors.mutedForeground }]}>PROVIDER</Text>
-            <Text numberOfLines={1} style={[styles.providerValue, { color: colors.foreground }]}>{settings.localOmniRouteEnabled ? 'Local OmniRoute' : settings.aiProvider && settings.aiProvider !== 'server' ? settings.aiProvider : 'Server AI'}</Text>
-          </View>
-          <Feather name="chevron-down" size={13} color={colors.primary} />
-        </Pressable>
-        <View style={[styles.providerDivider, { backgroundColor: colors.border }]} />
-        <Pressable onPress={() => router.push('/(tabs)/settings' as never)} accessibilityRole="button" accessibilityLabel="Model: automatic free model routing" style={styles.providerCell}>
-          <Feather name="cpu" size={18} color={colors.primary} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[styles.providerLabel, { color: colors.mutedForeground }]}>MODEL</Text>
-            <Text numberOfLines={1} style={[styles.providerValue, { color: colors.foreground }]}>{settings.localOmniRouteEnabled ? settings.localOmniRouteModel || 'Model not set' : settings.aiModel || 'Auto Free Model'}</Text>
-          </View>
-          <Feather name="chevron-down" size={13} color={colors.primary} />
-        </Pressable>
-        <View style={[styles.providerDivider, { backgroundColor: colors.border }]} />
-        <View style={styles.providerStatus}>
-          <View style={[styles.onlineDot, { backgroundColor: settings.onlineAI ? '#00e676' : '#f97316' }]} />
-          <View>
-            <Text style={[styles.providerValue, { color: colors.foreground }]}>{settings.onlineAI ? 'Online' : 'Offline'}</Text>
-            <Text style={[styles.providerLabel, { color: colors.mutedForeground }]}>STATUS</Text>
-          </View>
-        </View>
-      </View>
-
-      {drawerOpen ? (
-        <View style={[styles.drawerScrim, { backgroundColor: 'rgba(0,0,0,0.58)' }]}>
-          <Pressable style={styles.drawerOutside} onPress={() => setDrawerOpen(false)} accessibilityLabel="মেনু বন্ধ করুন" />
-          <View style={[styles.drawerPanel, { backgroundColor: colors.card, borderRightColor: colors.border, paddingTop: Math.max(insets.top, 14) + 10, paddingBottom: Math.max(insets.bottom, 12) }]}>
-            <View style={styles.drawerBrand}>
-              <BadboyLogo size={42} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.brandTitle, { color: colors.foreground }]}>Badboy AI</Text>
-                <Text style={[styles.brandSub, { color: colors.mutedForeground }]}>তোমার AI সহকারী</Text>
-              </View>
-              <Pressable onPress={() => setDrawerOpen(false)} style={styles.iconButton} accessibilityLabel="বন্ধ করুন"><Feather name="x" size={19} color={colors.foreground} /></Pressable>
-            </View>
-            <Pressable style={[styles.drawerPrimary, { backgroundColor: colors.primary }]} onPress={() => { setDrawerOpen(false); startNewChat(); }}>
-              <Feather name="plus" size={18} color={colors.primaryForeground} /><Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>নতুন চ্যাট</Text>
-            </Pressable>
-            <Pressable style={styles.drawerItem} onPress={() => { setDrawerOpen(false); setChatSearch(''); setDrawerModal('search'); }}>
-              <Feather name="search" size={18} color={colors.foreground} /><Text style={[styles.drawerItemText, { color: colors.foreground }]}>চ্যাট খুঁজুন</Text>
-            </Pressable>
-            <Pressable style={styles.drawerItem} onPress={() => { setDrawerOpen(false); setDrawerModal('history'); }}>
-              <Feather name="clock" size={18} color={colors.foreground} /><Text style={[styles.drawerItemText, { color: colors.foreground }]}>চ্যাট হিস্টোরি</Text>
-            </Pressable>
-            <Pressable style={styles.drawerItem} onPress={() => { setDrawerOpen(false); setDrawerModal('options'); }}>
-              <Feather name="bookmark" size={18} color={colors.foreground} /><Text style={[styles.drawerItemText, { color: colors.foreground }]}>চ্যাট অপশন</Text>
-            </Pressable>
-            <View style={[styles.drawerDivider, { backgroundColor: colors.border }]} />
-            <Pressable style={styles.drawerItem} onPress={() => { setDrawerOpen(false); router.push('/(tabs)/settings' as never); }}>
-              <Feather name="settings" size={18} color={colors.foreground} /><Text style={[styles.drawerItemText, { color: colors.foreground }]}>সেটিংস</Text><Feather name="chevron-right" size={16} color={colors.mutedForeground} />
-            </Pressable>
-            <Pressable style={styles.drawerItem} onPress={() => { setDrawerOpen(false); chooseAiStyle(); }}>
-              <Feather name="sliders" size={18} color={colors.foreground} /><Text style={[styles.drawerItemText, { color: colors.foreground }]}>AI ব্যক্তিত্ব</Text>
-            </Pressable>
-            <Pressable style={styles.drawerItem} onPress={() => { setDrawerOpen(false); showCreativeOptions(); }}>
-              <Feather name="edit-3" size={18} color={colors.foreground} /><Text style={[styles.drawerItemText, { color: colors.foreground }]}>সৃজনশীল লেখা</Text>
-            </Pressable>
-            <View style={{ flex: 1 }} />
-            <View style={[styles.drawerDivider, { backgroundColor: colors.border }]} />
-            <Pressable style={styles.drawerItem} onPress={() => { setDrawerOpen(false); Alert.alert('Badboy AI', 'ব্যক্তিগত AI সহকারী • Cloudflare'); }}>
-              <Feather name="help-circle" size={18} color={colors.foreground} /><Text style={[styles.drawerItemText, { color: colors.foreground }]}>সাহায্য ও অ্যাপের তথ্য</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
-
-      <Modal
-        visible={drawerModal !== null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setDrawerModal(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.chatModal, { backgroundColor: colors.card, borderColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.brandTitle, { color: colors.foreground }]}>
-                {drawerModal === 'search' ? 'চ্যাট খুঁজুন' : drawerModal === 'tools' ? 'Badboy AI Tools' : drawerModal === 'options' ? 'আরও অপশন' : 'চ্যাট হিস্টোরি'}
-              </Text>
-              <Pressable onPress={() => setDrawerModal(null)} accessibilityRole="button" accessibilityLabel="বন্ধ করুন" style={styles.iconButton}>
-                <Feather name="x" size={20} color={colors.foreground} />
-              </Pressable>
-            </View>
-            {drawerModal === 'tools' ? (
-              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 20, gap: 14 }}>
-                {settings.developerMode ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Open Developer Platform"
-                    onPress={() => {
-                      setDrawerModal(null);
-                      router.push('/(tabs)/settings?section=developer' as never);
-                    }}
-                    style={[styles.toolsLauncher, { borderColor: colors.border, backgroundColor: colors.background, flexDirection: 'row', alignItems: 'center', gap: 10 }]}
-                  >
-                    <Feather name="code" size={20} color={colors.primary} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ color: colors.foreground, fontWeight: '700', fontSize: 14 }}>Developer Platform</Text>
-                      <Text style={{ color: colors.mutedForeground, fontSize: 12, marginTop: 3 }}>Analysis Copilot, QA, Project Brain, GitHub preview ও developer controls</Text>
-                    </View>
-                    <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-                  </Pressable>
-                ) : null}
-                <View style={styles.toolsGrid}>
-                  {[
-                    { label: 'Image Generator', icon: 'image' as const },
-                    { label: 'Code Helper', icon: 'code' as const },
-                    { label: 'Creative Ideas', icon: 'sun' as const },
-                    { label: 'Study Helper', icon: 'book-open' as const },
-                    { label: 'General Chat', icon: 'message-circle' as const },
-                    { label: 'Music Assistant', icon: 'music' as const },
-                    { label: 'Android Control', icon: 'smartphone' as const },
-                    { label: 'Read Current Screen', icon: 'eye' as const },
-                    { label: 'More Tools', icon: 'grid' as const },
-                  ].filter((tool) => tool.label !== 'Read Current Screen' || Platform.OS === 'android').map((tool) => (
-                    <Pressable key={tool.label} accessibilityRole="button" onPress={() => { setDrawerModal(null); if (tool.label === 'Read Current Screen') { void captureCurrentScreen(); return; } setDraft(tool.label); }} style={[styles.toolTile, { borderColor: colors.border, backgroundColor: colors.secondary }]}>
-                      <Feather name={tool.icon} size={21} color={colors.primary} />
-                      <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '700', textAlign: 'center' }}>{tool.label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>MORE CHAT OPTIONS</Text>
-                {[
-                  { label: 'AI ব্যক্তিত্ব / উত্তর-স্টাইল', action: () => { setDrawerModal(null); chooseAiStyle(); } },
-                  { label: 'গল্প, কবিতা, স্ক্রিপ্ট', action: () => { setDrawerModal(null); showCreativeOptions(); } },
-                  { label: 'নতুন চ্যাট', action: () => setDrawerModal('newChat') },
-                  { label: 'চ্যাট শেয়ার', action: () => { setDrawerModal(null); void shareConversation(); } },
-                  { label: 'চ্যাট মুছুন', action: () => { setDrawerModal(null); clearChat(); } },
-                ].map((option) => (
-                  <Pressable key={option.label} accessibilityRole="button" onPress={option.action} style={[styles.drawerItem, { minHeight: 46, backgroundColor: colors.secondary }]}>
-                    <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '600' }}>{option.label}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            ) : drawerModal === 'options' ? (
-              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 20, gap: 10 }}>
-                {[
-                  { label: 'AI ব্যক্তিত্ব / উত্তর-স্টাইল', action: () => { setDrawerModal(null); chooseAiStyle(); } },
-                  { label: 'গল্প, কবিতা, স্ক্রিপ্ট', action: () => { setDrawerModal(null); showCreativeOptions(); } },
-                  { label: 'নতুন চ্যাট', action: () => setDrawerModal('newChat') },
-                  { label: 'চ্যাট শেয়ার', action: () => { setDrawerModal(null); void shareConversation(); } },
-                  { label: 'চ্যাট মুছুন', action: () => { setDrawerModal(null); clearChat(); } },
-                ].map((option) => (
-                  <Pressable key={option.label} accessibilityRole="button" onPress={option.action} style={[styles.drawerItem, { minHeight: 50, backgroundColor: colors.secondary }]}>
-                    <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '600' }}>{option.label}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            ) : drawerModal === 'newChat' ? (
-              <View style={{ paddingVertical: 18, gap: 16 }}>
-                <Text style={{ color: colors.foreground, fontSize: 14, lineHeight: 22 }}>বর্তমান কথোপকথনটি বন্ধ করে নতুন চ্যাট শুরু করতে চাও?</Text>
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
-                  <Pressable accessibilityRole="button" onPress={() => setDrawerModal(null)} style={[styles.drawerItem, { paddingHorizontal: 16, backgroundColor: colors.secondary }]}><Text style={{ color: colors.foreground }}>বাতিল</Text></Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => { setMessages([]); setDraft(''); setError(null); setDrawerModal(null); }} style={[styles.drawerItem, { paddingHorizontal: 16, backgroundColor: colors.primary }]}><Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>নতুন চ্যাট শুরু</Text></Pressable>
-                </View>
-              </View>
-            ) : null}
-            {drawerModal === 'search' ? (
-              <TextInput
-                value={chatSearch}
-                onChangeText={setChatSearch}
-                placeholder="এই কথোপকথনে খুঁজুন..."
-                placeholderTextColor={colors.mutedForeground}
-                autoFocus
-                style={[styles.searchInput, { color: colors.foreground, borderColor: colors.border }]}
-              />
-            ) : null}
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 20 }}>
-              {messages
-                .filter((item) => drawerModal !== 'search' || !chatSearch.trim() || item.content.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase()))
-                .slice()
-                .reverse()
-                .map((item) => (
-                  <View key={item.id} style={[styles.historyItem, { borderBottomColor: colors.border }]}>
-                    <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '700', marginBottom: 4 }}>
-                      {item.role === 'user' ? 'আপনি' : 'Badboy AI'}
-                    </Text>
-                    <Text selectable style={{ color: colors.foreground, fontSize: 14, lineHeight: 21 }}>
-                      {item.content || 'বার্তা খালি'}
-                    </Text>
-                    <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 5 }}>
-                      {new Date(item.createdAt).toLocaleString()}
-                    </Text>
-                  </View>
-                ))}
-              {messages.filter((item) => drawerModal !== 'search' || !chatSearch.trim() || item.content.toLocaleLowerCase().includes(chatSearch.trim().toLocaleLowerCase())).length === 0 ? (
-                <Text style={{ color: colors.mutedForeground, textAlign: 'center', padding: 24 }}>
-                  {drawerModal === 'search' ? 'কোনো মিল পাওয়া যায়নি।' : 'এখনো কোনো চ্যাট মেসেজ নেই।'}
-                </Text>
-              ) : null}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <ChatModal
+        mode={drawerModal}
+        colors={colors}
+        insets={insets}
+        developerMode={settings.developerMode}
+        messages={messages}
+        search={chatSearch}
+        onChangeSearch={setChatSearch}
+        onClose={() => setDrawerModal(null)}
+        onOpenDeveloper={() => {
+          setDrawerModal(null);
+          router.push('/(tabs)/settings?section=developer' as never);
+        }}
+        onSelectTool={(label) => {
+          setDrawerModal(null);
+          setDraft(label);
+        }}
+        onCaptureScreen={() => {
+          setDrawerModal(null);
+          void captureCurrentScreen();
+        }}
+        onChooseAiStyle={() => {
+          setDrawerModal(null);
+          chooseAiStyle();
+        }}
+        onShowCreativeOptions={() => {
+          setDrawerModal(null);
+          showCreativeOptions();
+        }}
+        onRequestNewChat={() => setDrawerModal('newChat')}
+        onConfirmNewChat={() => {
+          setMessages([]);
+          setDraft('');
+          setError(null);
+          setDrawerModal(null);
+        }}
+        onShareConversation={() => {
+          setDrawerModal(null);
+          void shareConversation();
+        }}
+        onClearChat={() => {
+          setDrawerModal(null);
+          clearChat();
+        }}
+      />
 
       {!messages.length ? (
-        <View style={styles.welcome}>
-          <View style={[styles.welcomeCard, { borderColor: colors.border, backgroundColor: colors.card }]}>
-            <Image
-              source={require('../../assets/images/badboy-chat-hero.jpg')}
-              resizeMode="cover"
-              style={styles.welcomeArt}
-              accessibilityLabel="Badboy AI hooded character artwork"
-            />
-            <View style={styles.welcomeCopy}>
-              <View style={styles.welcomeCrown}>
-                <Feather name="award" size={19} color="#d946ef" />
-                <Text style={[styles.welcomeIntro, { color: colors.foreground }]}>Welcome to</Text>
-              </View>
-              <Text style={styles.welcomeBrand}>Badboy <Text style={styles.welcomeBrandAccent}>AI</Text></Text>
-              <Text style={[styles.welcomeTagline, { color: colors.primary }]}>Smart · Secure · Powerful</Text>
-              <Text style={[styles.welcomeText, { color: colors.foreground }]}>Ask anything, explore ideas, get help — I’m here for you!</Text>
-              <View style={styles.multiAiPill}>
-                <Feather name="zap" size={14} color="#fbbf24" />
-                <Text style={styles.multiAiText}>Powered by Multi-AI</Text>
-              </View>
-              <Text style={[styles.multiAiCaption, { color: colors.mutedForeground }]}>Free · Fast · Reliable</Text>
-            </View>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open all Badboy AI tools"
-            onPress={() => setDrawerModal('tools')}
-            style={[styles.toolsLauncher, { borderColor: colors.border, backgroundColor: colors.card }]}
-          >
-            <Feather name="grid" size={18} color={colors.primary} />
-            <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700', flex: 1 }}>Tools &amp; Features</Text>
-            <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>9 tools + more</Text>
-            <Feather name="chevron-right" size={17} color={colors.primary} />
-          </Pressable>
-        </View>
+        <ChatWelcome colors={colors} onOpenTools={() => setDrawerModal('tools')} />
       ) : (
         <FlatList
           ref={listRef}
@@ -1927,167 +1736,35 @@ export default function ChatScreen() {
         </View>
       ) : null}
 
-      {/* Composer Row */}
-      <View
-        style={[
-          styles.composer,
-          {
-            borderColor: colors.border,
-            backgroundColor: colors.card,
-            marginHorizontal: compactLayout ? 6 : 12,
-            gap: compactLayout ? 4 : 6,
-            minHeight: 52 * responsiveScale,
-            maxHeight: Math.min(220, 130 * Math.max(1, fontScale)),
-            marginBottom:
-              Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 8) + 16,
-          },
-        ]}
-      >
-        <Pressable
-          onPress={() => void pickChatAttachment()}
-          disabled={attachmentBusy || (pendingAttachments?.length ?? 0) >= 4 || busy}
-          accessibilityRole="button"
-          accessibilityLabel="ছবি বা ফাইল সংযুক্ত করুন"
-          testID="chat-attach"
-          style={[styles.roundButton, { backgroundColor: colors.secondary, opacity: attachmentBusy || busy ? 0.5 : 1 }]}
-        >
-          {attachmentBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Feather name="paperclip" size={17} color={colors.foreground} />}
-        </Pressable>
-        {pendingAttachments?.length ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, maxWidth: 110 }}>
-            {pendingAttachments.map((attachment) => (
-              <Pressable key={attachment.reference.id} onPress={() => {
-                setPendingAttachments((current) => (current ?? []).filter((item) => item.reference.id !== attachment.reference.id));
-                void deleteAttachment(attachment.reference.id).catch((cause) => {
-                  setPendingAttachments((current) => [...(current ?? []), attachment].slice(0, 4));
-                  setError(cause instanceof Error ? cause.message : 'Attachment মুছতে সমস্যা হয়েছে।');
-                });
-              }} accessibilityRole="button" accessibilityLabel={attachment.reference.name + ' সরান'} style={{ paddingHorizontal: 6, paddingVertical: 4, borderRadius: 7, backgroundColor: colors.secondary }}>
-                <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 9, maxWidth: 90 }}>{attachment.reference.name} ×</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-        <TextInput
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="Badboy-কে কিছু বলুন…"
-          placeholderTextColor={colors.mutedForeground}
-          multiline
-          maxLength={4000}
-          returnKeyType="default"
-          style={[styles.input, { color: colors.foreground, maxHeight: Math.min(180, 110 * Math.max(1, fontScale)) }]}
-          accessibilityLabel="আপনার প্রশ্ন"
-          testID="chat-input"
-        />
-        <Pressable
-          onPress={() => void toggleVoice()}
-          accessibilityRole="button"
-          accessibilityLabel={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'লাইভ ভয়েস কথোপকথন চলছে' : transcribing ? 'কথা রূপান্তর হচ্ছে' : voiceSessionMode === 'manual' || listening ? 'ভয়েস গ্রহণ বন্ধ করুন' : 'ভয়েস অন করুন'}
-          disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || voiceSessionMode === 'wake' || voiceSessionMode === 'live'}
-          style={[styles.roundButton, { backgroundColor: listening || transcribing || voiceSessionMode === 'manual' || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primary : colors.secondary, opacity: transcribing || voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 0.45 : 1 }]}
-        >
-          {listening || transcribing || voiceSessionMode === 'manual' || voiceSessionMode === 'wake' || voiceSessionMode === 'live'
-            ? <Feather name="mic-off" size={18} color={colors.primaryForeground} />
-            : <Feather name="mic" size={18} color={colors.foreground} />}
-        </Pressable>
-        {getComposerPrimaryAction(draft, pendingAttachments?.length ?? 0) === 'send' ? (
-          <>
-          <Pressable
-            onPress={() => void sendMessage(draft)}
-            disabled={busy || attachmentBusy}
-            accessibilityRole="button"
-            accessibilityLabel="পাঠান"
-            testID="chat-send"
-            style={[styles.roundButton, { backgroundColor: colors.primary, opacity: busy || attachmentBusy ? 0.4 : 1 }]}
-          >
-            {busy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="arrow-up" size={20} color={colors.primaryForeground} />}
-          </Pressable>
-          {voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? (
-            <Pressable
-              onPress={() => void toggleLiveVoiceConversation()}
-              accessibilityRole="button"
-              accessibilityLabel="লাইভ ভয়েস কথোপকথন বন্ধ করুন"
-              style={[styles.roundButton, { backgroundColor: colors.primary }]}
-            >
-              <Feather name="phone-off" size={18} color={colors.primaryForeground} />
-            </Pressable>
-          ) : null}
-          </>
-        ) : (
-          <Pressable
-            onPress={() => void toggleLiveVoiceConversation()}
-            accessibilityRole="button"
-            accessibilityLabel={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'লাইভ ভয়েস কথোপকথন বন্ধ করুন' : 'লাইভ ভয়েস কথোপকথন শুরু করুন'}
-            disabled={!settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake' && voiceSessionMode !== 'live') || (listening && voiceSessionMode === 'manual')}
-            style={[styles.roundButton, { backgroundColor: voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primary : colors.secondary, opacity: !settings.voiceInputEnabled || !settings.voiceProcessingConsent || ((transcribing || busy) && voiceSessionMode !== 'wake' && voiceSessionMode !== 'live') || (listening && voiceSessionMode === 'manual') ? 0.45 : 1 }]}
-          >
-            <Feather name={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? 'phone-off' : 'headphones'} size={18} color={voiceSessionMode === 'wake' || voiceSessionMode === 'live' ? colors.primaryForeground : colors.foreground} />
-          </Pressable>
-        )}
-      </View>
+      <ChatComposer
+        colors={colors}
+        insets={insets}
+        compactLayout={compactLayout}
+        responsiveScale={responsiveScale}
+        fontScale={fontScale}
+        draft={draft}
+        onChangeDraft={setDraft}
+        onSend={() => void sendMessage(draft)}
+        onPickAttachment={() => void pickChatAttachment()}
+        pendingAttachments={pendingAttachments}
+        onRemoveAttachment={removePendingAttachment}
+        attachmentBusy={attachmentBusy}
+        busy={busy}
+        voiceSessionMode={voiceSessionMode}
+        listening={listening}
+        transcribing={transcribing}
+        voiceInputEnabled={settings.voiceInputEnabled}
+        voiceProcessingConsent={settings.voiceProcessingConsent}
+        onToggleVoice={() => void toggleVoice()}
+        onToggleLiveVoice={() => void toggleLiveVoiceConversation()}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  drawerScrim: { ...StyleSheet.absoluteFill, zIndex: 100, flexDirection: 'row' },
-  drawerOutside: { flex: 1 },
-  drawerPanel: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '82%', maxWidth: 340, borderRightWidth: 1, paddingHorizontal: 16, zIndex: 101, elevation: 18 },
-  drawerBrand: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 20 },
-  drawerPrimary: { minHeight: 48, borderRadius: 14, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  drawerItem: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 10, borderRadius: 10 },
-  drawerItemText: { flex: 1, fontSize: 14, fontWeight: '500' },
-  drawerDivider: { height: 1, marginVertical: 12 },
-  modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
-  chatModal: { maxHeight: '82%', minHeight: '45%', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, paddingHorizontal: 18, paddingTop: 16 },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 12 },
-  searchInput: { minHeight: 44, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, marginBottom: 10 },
-  historyItem: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  header: { paddingHorizontal: 14, paddingBottom: 10, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', borderBottomWidth: 1, columnGap: 6, rowGap: 8 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, flexShrink: 1, minWidth: 150 },
-  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-  brandTitle: { fontSize: 16, fontWeight: '700', letterSpacing: 0.5, flexShrink: 1 },
-  brandSub: { fontSize: 11, marginTop: 2 },
-  statusBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, maxWidth: 150 },
-  statusBadgeText: { fontSize: 10, fontWeight: '600', color: '#ffffff' },
-  langToggle: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, marginHorizontal: 2, maxWidth: '100%' },
-  langText: { fontSize: 11, fontWeight: '700' },
-  visualizerContainer: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 38, marginHorizontal: 8 },
-  visualizerBar: { width: 3, borderRadius: 2 },
-  iconButton: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  providerStrip: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 14, marginHorizontal: 12, marginTop: 8, marginBottom: 4, paddingHorizontal: 10, paddingVertical: 9, shadowColor: '#c026ff', shadowOpacity: 0.16, shadowRadius: 8, elevation: 3 },
-  providerCell: { flex: 1.15, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  providerStatus: { flex: 0.72, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  onlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#00e676' },
-  providerLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
-  providerValue: { fontSize: 11, fontWeight: '800', marginTop: 2 },
-  providerDivider: { width: 1, alignSelf: 'stretch', marginHorizontal: 10 },
-  welcome: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingBottom: 16, gap: 12 },
-  welcomeCard: { width: '100%', minHeight: 228, flexDirection: 'row', overflow: 'hidden', borderWidth: 1.5, borderRadius: 20, shadowColor: '#c026ff', shadowOpacity: 0.28, shadowRadius: 14, elevation: 6 },
-  welcomeArt: { width: '42%', minHeight: 228, backgroundColor: '#100718' },
-  welcomeCopy: { flex: 1, minWidth: 0, justifyContent: 'center', paddingVertical: 13, paddingHorizontal: 10, gap: 5 },
-  welcomeCrown: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  welcomeIntro: { fontSize: 17, fontWeight: '800' },
-  welcomeBrand: { color: '#f5d0fe', fontSize: 27, fontWeight: '900', fontStyle: 'italic', letterSpacing: -1.2 },
-  welcomeBrandAccent: { color: '#ff315e' },
-  welcomeTagline: { fontSize: 11, fontWeight: '800', letterSpacing: 0.2 },
-  multiAiPill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: '#8b2cff', borderRadius: 18, paddingHorizontal: 9, paddingVertical: 6, backgroundColor: '#241038', marginTop: 3 },
-  multiAiText: { color: '#f5e9ff', fontSize: 10, fontWeight: '800' },
-  multiAiCaption: { fontSize: 10, textAlign: 'center' },
-  welcomeMark: { width: 76, height: 76, borderRadius: 24, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginBottom: 10, shadowColor: '#c026ff', shadowOpacity: 0.35, shadowRadius: 16, elevation: 6 },
-  welcomeTitle: { fontSize: 24, fontWeight: '700', textAlign: 'center', letterSpacing: 0.1 },
-  welcomeText: { fontSize: 14, lineHeight: 22, textAlign: 'center', marginTop: 8, maxWidth: 360 },
-  suggestions: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 9, marginTop: 12 },
-  suggestion: { width: '48%', minHeight: 66, borderWidth: 1.2, borderRadius: 15, paddingVertical: 12, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', shadowColor: '#8b2cff', shadowOpacity: 0.16, shadowRadius: 7, elevation: 2 },
-  toolsLauncher: { minHeight: 48, width: '100%', borderWidth: 1, borderRadius: 14, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18 },
-  toolsGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8, columnGap: 4, justifyContent: 'space-between' },
-  toolTile: { width: '23%', minHeight: 78, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 3 },
   messageList: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
   improveButton: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8, marginTop: 4 },
   errorBox: { marginHorizontal: 12, marginBottom: 8, borderRadius: 10, padding: 10, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  composer: { marginHorizontal: 12, borderWidth: 1, borderRadius: 20, minHeight: 52, maxHeight: 130, paddingHorizontal: 8, paddingVertical: 6, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
-  input: { flex: 1, minHeight: 38, maxHeight: 110, paddingHorizontal: 8, paddingTop: 8, paddingBottom: 8, fontSize: 15 },
-  roundButton: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

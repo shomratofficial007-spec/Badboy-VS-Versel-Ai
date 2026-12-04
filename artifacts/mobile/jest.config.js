@@ -19,7 +19,7 @@ module.exports = {
     'app/(tabs)/skills.tsx',
     'app/(tabs)/plugins.tsx',
     'app/(tabs)/workflows.tsx',
-    'components/chat/ChatMessageItem.tsx',
+    'components/chat/*.tsx',
     'components/MarkdownText.tsx',
     'components/ErrorBoundary.tsx',
     'components/ErrorFallback.tsx',
