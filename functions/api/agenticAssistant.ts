@@ -483,10 +483,10 @@ export function validateAgenticPayload(body: unknown): AgenticValidation {
 
 /**
  * STRICT RULE added at the very top of every system prompt: no language bleeding.
- * Wording intentionally verbatim; do not weaken.
+ * Applies to EVERY language (Bengali, English, or any other), not just Bangla/English. Do not weaken.
  */
 export const STRICT_LANGUAGE_RULE =
-  "STRICT RULE: You must respond ONLY in pure Bengali or pure English (depending on the user's language). Do NOT output any Chinese, Vietnamese, or other foreign characters. If you do not know a Bengali word, use the English word instead. Never mix languages.";
+  "STRICT RULE: You must respond ONLY in one pure language — always the user's selected language, whether Bengali, English, or ANY other language. Do NOT output any characters from any other language. If you do not know a word in the selected language, use a plain word in that same language instead of foreign characters. Never mix languages.";
 
 /** App-selected language embedded in personality by the mobile client ("Language preference: <locale>."). */
 const SELECTED_LANGUAGE_REGEX = /language preference\s*[:\-]\s*([a-zA-Z][a-zA-Z0-9-]*)/i;
@@ -498,10 +498,19 @@ function detectSelectedLanguage(personality: string, voiceLanguage: string | und
   return match ? match[1] : "";
 }
 
-/** Bengali if the user selected Bangla; otherwise English. Output is strictly one pure language. */
-function resolveResponseLanguage(selected: string): "Bengali" | "English" {
+/** Human-readable language name for ANY selected locale; output is strictly one pure language. */
+function resolveResponseLanguage(selected: string): string {
   const base = selected.trim().toLowerCase().split(/[-_]/)[0];
-  return base === "bn" ? "Bengali" : "English";
+  if (!base) return "Bengali (Bangla)"; // app default is bn-BD
+  if (base === "bn") return "Bengali (Bangla)";
+  if (base === "en") return "English";
+  try {
+    const name = new Intl.DisplayNames(["en"], { type: "language" }).of(base);
+    if (name && name.toLowerCase() !== base) return name;
+  } catch {
+    // Intl.DisplayNames unavailable; fall back to the raw language code.
+  }
+  return base;
 }
 
 function systemPrompt(personality: string, developerMode: boolean, voiceLanguage?: string): string {
@@ -509,11 +518,11 @@ function systemPrompt(personality: string, developerMode: boolean, voiceLanguage
   const selected = detectSelectedLanguage(personality, voiceLanguage);
   const responseLanguage = resolveResponseLanguage(selected);
   const languageInstruction = [
-    `LANGUAGE SETTING: The user has selected "${selected || (responseLanguage === "Bengali" ? "bn-BD" : "en-US")}" in the app.`,
-    `You MUST always respond in ${responseLanguage}, regardless of which language the user writes in. Never mix any other language or foreign characters into your response.`,
-    responseLanguage === "Bengali"
+    `LANGUAGE SETTING: The user has selected "${selected || "bn-BD"}" in the app.`,
+    `You MUST always respond ONLY in ${responseLanguage} (${selected || "bn-BD"}), in pure form, regardless of which language the user writes in (including mixed-language input). Never mix any other language or foreign characters into your response.`,
+    responseLanguage === "Bengali (Bangla)"
       ? "If the user selected Bangla (Bengali, e.g. bn-BD/bn-IN), answer ONLY in pure Bangla even when the user writes in English. If you do not know a Bangla word, use the English word instead of foreign characters."
-      : "Answer ONLY in pure English.",
+      : `Answer ONLY in pure ${responseLanguage}. If you do not know a word in ${responseLanguage}, use a plain word in that same language instead of foreign characters.`,
   ].join(" ");
   const developer = developerMode
     ? "Developer mode: help with software architecture, code reasoning, testing, and safe implementation plans. Never claim repository changes, builds, or deployments unless an authorized tool actually completed them."
