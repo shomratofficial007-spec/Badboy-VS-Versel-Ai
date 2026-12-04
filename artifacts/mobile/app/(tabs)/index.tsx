@@ -1826,6 +1826,7 @@ export default function ChatScreen() {
       ) : (
         <FlatList
           ref={listRef}
+          testID="chat-message-list"
           data={[...messages].reverse()}
           keyExtractor={(item) => item.id}
           renderItem={renderMessage}
@@ -1947,6 +1948,7 @@ export default function ChatScreen() {
           disabled={attachmentBusy || (pendingAttachments?.length ?? 0) >= 4 || busy}
           accessibilityRole="button"
           accessibilityLabel="ছবি বা ফাইল সংযুক্ত করুন"
+          testID="chat-attach"
           style={[styles.roundButton, { backgroundColor: colors.secondary, opacity: attachmentBusy || busy ? 0.5 : 1 }]}
         >
           {attachmentBusy ? <ActivityIndicator size="small" color={colors.primary} /> : <Feather name="paperclip" size={17} color={colors.foreground} />}
@@ -1976,6 +1978,7 @@ export default function ChatScreen() {
           returnKeyType="default"
           style={[styles.input, { color: colors.foreground, maxHeight: Math.min(180, 110 * Math.max(1, fontScale)) }]}
           accessibilityLabel="আপনার প্রশ্ন"
+          testID="chat-input"
         />
         <Pressable
           onPress={() => void toggleVoice()}
@@ -1995,6 +1998,7 @@ export default function ChatScreen() {
             disabled={busy || attachmentBusy}
             accessibilityRole="button"
             accessibilityLabel="পাঠান"
+            testID="chat-send"
             style={[styles.roundButton, { backgroundColor: colors.primary, opacity: busy || attachmentBusy ? 0.4 : 1 }]}
           >
             {busy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="arrow-up" size={20} color={colors.primaryForeground} />}

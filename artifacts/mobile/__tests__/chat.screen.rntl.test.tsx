@@ -1,5 +1,13 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ExpoAudio from 'expo-audio';
 import React from 'react';
+import { Alert, Share } from 'react-native';
+
+import { deleteAttachment, uploadAgentAttachment } from '@/lib/assistant/api';
+import type { ChatMessage } from '@/lib/assistant/types';
+import { getVoiceErrorMessage, stopSpeaking } from '@/lib/assistant/voice';
+import { shouldContinueVoiceConversation } from '@/lib/assistant/voiceConversation';
 
 import {
   AssistantMockProvider,
@@ -36,6 +44,20 @@ const mockStreamAgenticReply = jest.fn(
     onChunk('মক উত্তর');
   },
 );
+
+const previousQuestion: ChatMessage = {
+  id: 'u-previous',
+  role: 'user',
+  content: 'আগের প্রশ্ন',
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
+
+const previousAnswer: ChatMessage = {
+  id: 'a-previous',
+  role: 'assistant',
+  content: 'আগের উত্তর',
+  createdAt: '2026-01-01T00:00:01.000Z',
+};
 
 const mockWakeWordLifecycle = {
   activate: jest.fn(() => 1),
@@ -320,5 +342,303 @@ describe('ChatScreen UI', () => {
       expect(screen.getByText('নেটওয়ার্ক সমস্যা')).toBeOnTheScreen();
       expect(screen.queryByText('Badboy ভাবছে…')).not.toBeOnTheScreen();
     });
+  });
+
+  it('regenerates an answer from the previous question', async () => {
+    await render(
+      <AssistantMockProvider initialMessages={[previousQuestion, previousAnswer]}>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    expect(screen.getByText('আগের উত্তর')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('উত্তর আবার তৈরি করুন'));
+
+    await waitFor(() => {
+      expect(screen.getByText('মক উত্তর')).toBeOnTheScreen();
+      expect(screen.queryByText('আগের উত্তর')).not.toBeOnTheScreen();
+    });
+    expect(mockStreamAgenticReply).toHaveBeenCalledWith(
+      'আগের প্রশ্ন',
+      expect.anything(),
+      expect.any(Array),
+      expect.any(Function),
+      '',
+      expect.any(String),
+      expect.any(Array),
+      expect.any(Array),
+      expect.any(Function),
+      expect.any(Function),
+    );
+  });
+
+  it('uploads and sends a picked attachment', async () => {
+    jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          uri: 'file:///notes.txt',
+          name: 'notes.txt',
+          size: 12,
+          mimeType: 'text/plain',
+        },
+      ],
+    } as never);
+
+    await render(
+      <AssistantMockProvider>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('ছবি বা ফাইল সংযুক্ত করুন'));
+    await waitFor(() => expect(screen.getByText('notes.txt ×')).toBeOnTheScreen());
+
+    await fireEvent.press(screen.getByLabelText('পাঠান'));
+
+    await waitFor(() => expect(mockStreamAgenticReply).toHaveBeenCalled());
+    expect(uploadAgentAttachment).toHaveBeenCalledWith(
+      'file:///notes.txt',
+      'notes.txt',
+      'text/plain',
+    );
+    const lastCall = mockStreamAgenticReply.mock.calls.at(-1)! as unknown[];
+    expect(lastCall[0]).toBe('');
+    expect(lastCall[7]).toEqual([
+      expect.objectContaining({
+        reference: expect.objectContaining({ id: 'attachment-1', name: 'notes.txt' }),
+      }),
+    ]);
+    await waitFor(() => {
+      expect(screen.getByText('এই সংযুক্তিগুলো বিশ্লেষণ করো।')).toBeOnTheScreen();
+      expect(screen.getByText('notes.txt')).toBeOnTheScreen();
+    });
+  });
+
+  it('toggles a spoken answer between listen and stop', async () => {
+    await render(
+      <AssistantMockProvider initialMessages={[previousQuestion, previousAnswer]}>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('উত্তর পড়ে শুনুন'));
+    await waitFor(() => expect(screen.getByLabelText('পড়া বন্ধ করুন')).toBeOnTheScreen());
+
+    await fireEvent.press(screen.getByLabelText('পড়া বন্ধ করুন'));
+    await waitFor(() => expect(screen.getByLabelText('উত্তর পড়ে শুনুন')).toBeOnTheScreen());
+    expect(stopSpeaking).toHaveBeenCalled();
+  });
+
+  it('keeps voice controls disabled until voice consent is granted', async () => {
+    await render(
+      <AssistantMockProvider>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    expect(screen.getByLabelText('ভয়েস অন করুন')).toBeDisabled();
+    expect(screen.getByLabelText('লাইভ ভয়েস কথোপকথন শুরু করুন')).toBeDisabled();
+  });
+
+  it('explains a denied microphone permission', async () => {
+    jest.mocked(ExpoAudio.getRecordingPermissionsAsync).mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: true,
+    } as never);
+    jest.mocked(shouldContinueVoiceConversation).mockReturnValueOnce(true);
+    jest
+      .mocked(getVoiceErrorMessage)
+      .mockReturnValueOnce(
+        'মাইক্রোফোন ব্যবহারের অনুমতি পাওয়া যায়নি। Settings থেকে Microphone অনুমতি সক্রিয় করুন।',
+      );
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(((
+      _title: string,
+      _message?: string,
+      buttons?: Array<{ text?: string; onPress?: () => void }>,
+    ) => {
+      buttons?.find((button) => button.text === 'অনুমতি দিন')?.onPress?.();
+    }) as never);
+
+    await render(
+      <AssistantMockProvider initialSettings={{ voiceProcessingConsent: true }}>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('ভয়েস অন করুন'));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          'মাইক্রোফোন ব্যবহারের অনুমতি পাওয়া যায়নি। Settings থেকে Microphone অনুমতি সক্রিয় করুন।',
+        ),
+      ).toBeOnTheScreen();
+    });
+    expect(alertSpy).toHaveBeenCalled();
+  });
+
+  it('shows the welcome state before the first message', async () => {
+    await render(
+      <AssistantMockProvider>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    expect(screen.getByText('Welcome to')).toBeOnTheScreen();
+    expect(screen.getByText(/Ask anything, explore ideas, get help/)).toBeOnTheScreen();
+    expect(screen.getByLabelText('Open all Badboy AI tools')).toBeOnTheScreen();
+  });
+
+  it('shares an assistant answer through the native share sheet', async () => {
+    const shareSpy = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: Share.sharedAction } as never);
+
+    await render(
+      <AssistantMockProvider initialMessages={[previousAnswer]}>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('উত্তর শেয়ার করুন'));
+
+    await waitFor(() =>
+      expect(shareSpy).toHaveBeenCalledWith({
+        message: 'আগের উত্তর',
+        title: 'Badboy AI উত্তর',
+      }),
+    );
+  });
+
+  it('removes a pending attachment before sending', async () => {
+    jest.mocked(DocumentPicker.getDocumentAsync).mockResolvedValueOnce({
+      canceled: false,
+      assets: [
+        {
+          uri: 'file:///notes.txt',
+          name: 'notes.txt',
+          size: 12,
+          mimeType: 'text/plain',
+        },
+      ],
+    } as never);
+
+    await render(
+      <AssistantMockProvider>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.press(screen.getByLabelText('ছবি বা ফাইল সংযুক্ত করুন'));
+    await waitFor(() => expect(screen.getByText('notes.txt ×')).toBeOnTheScreen());
+
+    await fireEvent.press(screen.getByLabelText('notes.txt সরান'));
+
+    await waitFor(() => expect(screen.queryByText('notes.txt ×')).not.toBeOnTheScreen());
+    expect(deleteAttachment).toHaveBeenCalledWith('attachment-1');
+  });
+
+  it('renders streamed chunks as they arrive', async () => {
+    let releaseChunk!: () => void;
+    mockStreamAgenticReply.mockImplementationOnce(
+      async (
+        _text: string,
+        _settings: unknown,
+        _history: unknown,
+        onChunk: (chunk: string) => void,
+      ) => {
+        onChunk('প্রথম অংশ');
+        await new Promise<void>((resolve) => {
+          releaseChunk = resolve;
+        });
+        onChunk(' দ্বিতীয় অংশ');
+      },
+    );
+
+    await render(
+      <AssistantMockProvider>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    await fireEvent.changeText(screen.getByLabelText('আপনার প্রশ্ন'), 'ধাপে ধাপে দেখাও');
+    await fireEvent.press(screen.getByLabelText('পাঠান'));
+
+    await waitFor(() => expect(screen.getByText('প্রথম অংশ')).toBeOnTheScreen());
+    releaseChunk();
+    await waitFor(() =>
+      expect(screen.getByText('প্রথম অংশ দ্বিতীয় অংশ')).toBeOnTheScreen(),
+    );
+  });
+
+  it('clears the chat only after the destructive confirmation', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(((
+      _title: string,
+      _message?: string,
+      buttons?: Array<{ text?: string; onPress?: () => void }>,
+    ) => {
+      buttons?.find((button) => button.text === 'মুছে ফেলুন')?.onPress?.();
+    }) as never);
+
+    await render(
+      <AssistantMockProvider initialMessages={[previousQuestion, previousAnswer]}>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    expect(screen.getByText('আগের উত্তর')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('চ্যাট অপশন খুলুন'));
+    await fireEvent.press(screen.getByText('চ্যাট মুছুন'));
+
+    await waitFor(() => expect(screen.queryByText('আগের উত্তর')).not.toBeOnTheScreen());
+    expect(screen.getByText('Welcome to')).toBeOnTheScreen();
+    expect(alertSpy).toHaveBeenCalledWith(
+      'চ্যাট ইতিহাস মুছবেন?',
+      expect.any(String),
+      expect.any(Array),
+    );
+  });
+
+  it('enables voice controls when consent and voice input are on', async () => {
+    await render(
+      <AssistantMockProvider
+        initialSettings={{ voiceProcessingConsent: true, voiceInputEnabled: true }}
+      >
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    expect(screen.getByLabelText('ভয়েস অন করুন')).not.toBeDisabled();
+    expect(screen.getByLabelText('লাইভ ভয়েস কথোপকথন শুরু করুন')).not.toBeDisabled();
+  });
+
+  it('exposes stable test ids for device E2E flows', async () => {
+    await render(
+      <AssistantMockProvider initialMessages={[previousQuestion, previousAnswer]}>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    expect(screen.getByTestId('chat-input')).toBeOnTheScreen();
+    expect(screen.getByTestId('chat-attach')).toBeOnTheScreen();
+    expect(screen.getByTestId('chat-message-list')).toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByTestId('chat-input'), 'hello');
+    expect(screen.getByTestId('chat-send')).toBeOnTheScreen();
+  });
+
+  it('gives every exposed button an accessible name', async () => {
+    await render(
+      <AssistantMockProvider initialMessages={[previousQuestion, previousAnswer]}>
+        <ChatScreen />
+      </AssistantMockProvider>,
+    );
+
+    const buttons = screen.getAllByRole('button');
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      expect(button).toHaveAccessibleName();
+    }
   });
 });
