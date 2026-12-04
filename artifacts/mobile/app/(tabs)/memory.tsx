@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useAssistant } from '@/context/AssistantContext';
 import { useColors } from '@/hooks/useColors';
+import { MemoryNoteCard } from '@/components/memory/MemoryNoteCard';
 
 export default function MemoryScreen() {
   const colors = useColors();
@@ -195,36 +196,13 @@ export default function MemoryScreen() {
 
       {filteredMemories.length ? (
         filteredMemories.map((note) => (
-          <View
+          <MemoryNoteCard
             key={note.id}
-            style={[styles.noteCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-          >
-            <View style={styles.noteTop}>
-              <Text style={[styles.noteTitle, { color: colors.foreground }]}>{note.title}</Text>
-              <View style={{ flexDirection: 'row', gap: 12 }}>
-                <Pressable
-                  onPress={() => startEditing(note)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${note.title} নোট সম্পাদনা করুন`}
-                  hitSlop={8}
-                >
-                  <Feather name="edit-2" size={16} color={colors.primary} />
-                </Pressable>
-                <Pressable
-                  onPress={() => confirmDelete(note.id, note.title)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${note.title} নোট মুছুন`}
-                  hitSlop={8}
-                >
-                  <Feather name="trash-2" size={16} color={colors.mutedForeground} />
-                </Pressable>
-              </View>
-            </View>
-            <Text style={[styles.noteBody, { color: colors.mutedForeground }]}>{note.content}</Text>
-            <Text style={[styles.date, { color: colors.mutedForeground }]}>
-              সংরক্ষিত: {new Date(note.createdAt).toLocaleDateString('bn-BD')}
-            </Text>
-          </View>
+            colors={colors}
+            note={note}
+            onEdit={startEditing}
+            onDelete={(note) => confirmDelete(note.id, note.title)}
+          />
         ))
       ) : (
         <View style={[styles.empty, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -253,11 +231,6 @@ const styles = StyleSheet.create({
   count: { fontSize: 13, fontWeight: '600' },
   searchBox: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   searchInput: { flex: 1, fontSize: 14, padding: 0 },
-  noteCard: { borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 },
-  noteTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  noteTitle: { fontSize: 15, fontWeight: '700', flex: 1 },
-  noteBody: { fontSize: 14, lineHeight: 20, marginTop: 6 },
-  date: { fontSize: 11, marginTop: 10 },
   empty: { borderWidth: 1, borderRadius: 16, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
   emptyText: { fontSize: 13 },
 });

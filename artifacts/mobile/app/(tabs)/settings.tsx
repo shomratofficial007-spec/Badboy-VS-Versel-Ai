@@ -12,7 +12,6 @@ import {
   ScrollView,
   Share,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -34,6 +33,9 @@ import {
 import { buildExpertReviewPrompt, inspectBadboyRepository, type RepositoryEvidence } from '@/lib/assistant/expertReview';
 import { useColors } from '@/hooks/useColors';
 import { ProviderManagerSection } from '@/components/ProviderManagerSection';
+import { SettingsCategoryList, SETTINGS_CATEGORIES } from '@/components/settings/SettingsCategoryList';
+import { SettingsHeader } from '@/components/settings/SettingsHeader';
+import { SettingSwitch } from '@/components/settings/SettingSwitch';
 import {
   canDrawFloatingAssistant,
   openFloatingAssistantPermissionSettings,
@@ -830,21 +832,7 @@ export default function SettingsScreen() {
   const [activeSettingsCategory, setActiveSettingsCategory] = useState<string | null>(null);
   const [settingsSearchQuery, setSettingsSearchQuery] = useState('');
 
-  const settingsCategories = [
-    { id: 'jarvis', label: 'Jarvis Assistant', description: 'Floating Bubble and Screen Awareness permissions', keywords: 'jarvis bubble floating assistant screen awareness accessibility', icon: 'aperture' },
-    { id: 'account', label: 'Account & Security', description: 'Owner login, token access and chat history', keywords: 'owner login token security access sign out history', icon: 'user' },
-    { id: 'ai', label: 'AI & Models', description: 'AI provider, model, fallback and agent tools', keywords: 'provider model api fallback smart agent online ai', icon: 'cpu' },
-    { id: 'appearance', label: 'Appearance', description: 'Theme, colors and visual preferences', keywords: 'theme color dark light appearance', icon: 'sliders' },
-    { id: 'privacy', label: 'Privacy & Personalization', description: 'Online AI, memory, personality and data controls', keywords: 'privacy data memory personality online ai consent', icon: 'shield' },
-    { id: 'developer', label: 'Developer Mode', description: 'Agent, repository, project brain, QA and integrations', keywords: 'developer github repository agent project brain qa code review', icon: 'code' },
-    { id: 'voice', label: 'Voice & Device', description: 'Voice input/output, wake word and Android actions', keywords: 'voice microphone speech wake word device reminder calendar', icon: 'mic' },
-    { id: 'management', label: 'More Settings', description: 'Roadmap, Telegram and app integrations', keywords: 'more roadmap telegram integrations bot automation', icon: 'layers' },
-  ] as const;
-  const activeSettingsCategoryDetails = settingsCategories.find((item) => item.id === activeSettingsCategory);
-  const filteredSettingsCategories = settingsCategories.filter((item) => {
-    const query = settingsSearchQuery.trim().toLocaleLowerCase();
-    return !query || `${item.label} ${item.description} ${item.keywords}`.toLocaleLowerCase().includes(query);
-  });
+  const activeSettingsCategoryDetails = SETTINGS_CATEGORIES.find((item) => item.id === activeSettingsCategory);
 
   return (
     <ScrollView
@@ -853,63 +841,19 @@ export default function SettingsScreen() {
       contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 12) + 14, paddingBottom: Math.max(insets.bottom, 20) + 90 }]}
       keyboardShouldPersistTaps="handled"
     >
-      <View style={styles.settingsHeading}>
-        <Pressable
-          onPress={() => router.back()}
-          accessibilityRole="button"
-          accessibilityLabel="Back to chat"
-          style={[styles.backButton, { borderColor: colors.border, backgroundColor: colors.card }]}
-        >
-          <Feather name="arrow-left" size={21} color={colors.foreground} />
-        </Pressable>
-        <View style={[styles.crownMark, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          <Feather name="award" size={18} color={colors.primary} />
-        </View>
-        <View style={styles.brandCopy}>
-          <Text style={[styles.title, { color: colors.foreground }]}>Settings</Text>
-          <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>Customize your Badboy AI experience</Text>
-        </View>
-      </View>
+      <SettingsHeader colors={colors} onBack={() => router.back()} />
 
       {activeSettingsCategory === null ? (
-        <View style={{ gap: 12 }}>
-          <TextInput
-            value={settingsSearchQuery}
-            onChangeText={setSettingsSearchQuery}
-            placeholder="Search settings"
-            placeholderTextColor={colors.mutedForeground}
-            accessibilityLabel="Search settings"
-            returnKeyType="search"
-            style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input, marginTop: 0 }]}
-          />
-          <View style={[styles.section, sectionCard, { paddingVertical: 4 }]}>
-            {filteredSettingsCategories.map((category, index) => (
-              <Pressable
-                key={category.id}
-                accessibilityRole="button"
-                accessibilityLabel={`Go to ${category.id === 'management' ? 'More' : category.id === 'developer' ? 'Developer' : category.id === 'jarvis' ? 'Jarvis' : category.id === 'voice' ? 'Voice' : category.id === 'appearance' ? 'Appearance' : category.id === 'privacy' ? 'Privacy' : category.id === 'ai' ? 'AI' : 'Account'} settings`}
-                onPress={() => {
-                  setActiveSettingsCategory(category.id);
-                  setSettingsSearchQuery('');
-                  settingsScrollRef.current?.scrollTo({ y: 0, animated: true });
-                }}
-                style={{ minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: index === filteredSettingsCategories.length - 1 ? 0 : StyleSheet.hairlineWidth, borderColor: colors.border }}
-              >
-                <View style={{ width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.secondary }}>
-                  <Feather name={category.icon} size={17} color={colors.primary} />
-                </View>
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={[styles.label, { color: colors.foreground }]}>{category.label}</Text>
-                  <Text style={[styles.body, { color: colors.mutedForeground }]}>{category.description}</Text>
-                </View>
-                <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-              </Pressable>
-            ))}
-            {filteredSettingsCategories.length === 0 ? (
-              <Text style={[styles.body, { color: colors.mutedForeground, padding: 14 }]}>No matching settings categories</Text>
-            ) : null}
-          </View>
-        </View>
+        <SettingsCategoryList
+          colors={colors}
+          searchQuery={settingsSearchQuery}
+          onChangeSearch={setSettingsSearchQuery}
+          onSelectCategory={(categoryId) => {
+            setActiveSettingsCategory(categoryId);
+            setSettingsSearchQuery('');
+            settingsScrollRef.current?.scrollTo({ y: 0, animated: true });
+          }}
+        />
       ) : (
         <View style={{ gap: 8 }}>
           <Pressable
@@ -1957,56 +1901,19 @@ export default function SettingsScreen() {
   );
 }
 
-function SettingSwitch({
-  colors,
-  title,
-  subtitle,
-  value,
-  onValueChange,
-}: {
-  colors: ReturnType<typeof useColors>;
-  title: string;
-  subtitle: string;
-  value: boolean;
-  onValueChange: (value: boolean) => void;
-}) {
-  return (
-    <View style={styles.switchRow}>
-      <View style={styles.switchCopy}>
-        <Text style={[styles.label, { color: colors.foreground }]}>{title}</Text>
-        <Text style={[styles.body, { color: colors.mutedForeground }]}>{subtitle}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onValueChange}
-        trackColor={{ false: colors.border, true: colors.primary }}
-        thumbColor={colors.card}
-        accessibilityLabel={title}
-      />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, gap: 12, width: '100%', maxWidth: 640, alignSelf: 'center' },
   footerBrand: { alignItems: 'center', paddingVertical: 14, gap: 2 },
   footerTitle: { fontSize: 14, fontWeight: '900', letterSpacing: 0.4 },
-  settingsHeading: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 0, marginBottom: 2 },
   settingsCategoryNav: { gap: 7, paddingVertical: 2, paddingBottom: 5 },
   settingsCategoryChip: { minHeight: 32, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   settingsCategoryText: { fontSize: 12, fontWeight: '600' },
-  backButton: { width: 36, height: 36, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  crownMark: { width: 36, height: 36, borderWidth: 1, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   accountInfoRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 9, marginTop: 10 },
-  brandCopy: { flex: 1, gap: 3 },
   eyebrow: { fontSize: 10, fontWeight: '700', letterSpacing: 0.6, marginTop: 3, paddingLeft: 2 },
   title: { fontSize: 20, fontWeight: '700', letterSpacing: -0.2 },
-  subtitle: { fontSize: 12, lineHeight: 16, marginTop: 1 },
   section: { borderWidth: 1, borderRadius: 14, padding: 14 },
   sectionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   sectionTitle: { fontSize: 14, fontWeight: '700' },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 5 },
-  switchCopy: { flex: 1, gap: 4 },
   label: { fontSize: 13, fontWeight: '700' },
   body: { fontSize: 12, lineHeight: 18 },
   rule: { height: 1, marginVertical: 12 },
