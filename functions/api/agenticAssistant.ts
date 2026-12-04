@@ -2,6 +2,7 @@ import { handleIntegrationRequest, type IntegrationEnv } from "./integrationHub.
 import { bytesToBase64, loadOwnerAttachments } from "./attachments.ts";
 import type { D1Database } from "./agentStorage.ts";
 import { OPENROUTER_FREE_MODELS, OPENROUTER_FREE_ROUTER } from "./openrouterModels.ts";
+import { buildTemporalContext, formatTemporalContextForPrompt } from "./temporalContext.ts";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const [FREE_LIGHTNING, FREE_ULTRA, FREE_FLINT, FREE_PARTICLE] = OPENROUTER_FREE_MODELS;
@@ -290,7 +291,16 @@ export function executeAgentTool(name: string, rawArguments: string): { ok: bool
       return { ok: true, result: { expression: args.expression, value: evaluateSafeExpression(args.expression) } };
     }
     if (name === "current_datetime") {
-      return { ok: true, result: { isoUtc: new Date().toISOString(), timezone: "UTC" } };
+      const temporal = buildTemporalContext();
+      return {
+        ok: true,
+        result: {
+          ...temporal,
+          // Keep the original fields for older clients that already parse them.
+          isoUtc: temporal.isoUtc,
+          timezone: temporal.timeZone,
+        },
+      };
     }
     if (name === "count_words") {
       if (typeof args.text !== "string" || args.text.length > 10000) throw new Error("text must be a string up to 10,000 characters.");
@@ -489,7 +499,7 @@ export const STRICT_LANGUAGE_RULE =
   "STRICT RULE: You must respond ONLY in one pure language — always the user's selected language, whether Bengali, English, or ANY other language. Do NOT output any characters from any other language. If you do not know a word in the selected language, use a plain word in that same language instead of foreign characters. Never mix languages.";
 
 /** App-selected language embedded in personality by the mobile client ("Language preference: <locale>."). */
-const SELECTED_LANGUAGE_REGEX = /language preference\s*[:\-]\s*([a-zA-Z][a-zA-Z0-9-]*)/i;
+const SELECTED_LANGUAGE_REGEX = /language preference\s*[:-]\s*([a-zA-Z][a-zA-Z0-9-]*)/i;
 
 function detectSelectedLanguage(personality: string, voiceLanguage: string | undefined): string {
   const explicit = (voiceLanguage ?? "").trim();
@@ -527,7 +537,7 @@ function systemPrompt(personality: string, developerMode: boolean, voiceLanguage
   const developer = developerMode
     ? "Developer mode: help with software architecture, code reasoning, testing, and safe implementation plans. Never claim repository changes, builds, or deployments unless an authorized tool actually completed them."
     : "";
-  return [STRICT_LANGUAGE_RULE, languageInstruction, base, developer, personality.slice(0, 1000)].filter(Boolean).join("\n\n");
+  return [STRICT_LANGUAGE_RULE, languageInstruction, base, formatTemporalContextForPrompt(), developer, personality.slice(0, 1000)].filter(Boolean).join("\n\n");
 }
 
 function modelErrorMessage(payload: CompletionResponse, status: number): string {

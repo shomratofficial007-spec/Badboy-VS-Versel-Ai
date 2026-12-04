@@ -48,12 +48,15 @@ export function createWakeWordBridge(dependencies: WakeWordBridgeDependencies) {
     }
   };
 
-  const unavailableStatus = (): WakeWordStatus => ({
+  const unavailableStatus = (message = 'Offline wake word is not installed in this app build.'): WakeWordStatus => ({
     state: 'stopped',
     enabled: false,
     modelLoaded: false,
-    message: 'Offline wake word is not installed in this app build.',
+    message,
   });
+
+  const androidVersionUnsupportedStatus = (): WakeWordStatus =>
+    unavailableStatus('Hey Badboy wake word requires Android 14 or newer.');
 
   return {
     isOfflineWakeWordSupported(): boolean {
@@ -62,12 +65,15 @@ export function createWakeWordBridge(dependencies: WakeWordBridgeDependencies) {
 
     async getOfflineWakeWordStatus(): Promise<WakeWordStatus> {
       const native = nativeModule();
-      return native ? native.getStatus() : unavailableStatus();
+      if (!native) return unavailableStatus();
+      if (native.isSupported?.() === false) return androidVersionUnsupportedStatus();
+      return native.getStatus();
     },
 
     async startOfflineWakeWord(threshold?: number): Promise<WakeWordStatus> {
       const native = nativeModule();
       if (!native) throw new Error('Offline Hey Badboy detection is unavailable in this app build.');
+      if (native.isSupported?.() === false) throw new Error('Hey Badboy wake word requires Android 14 or newer.');
       if (dependencies.ensureNotificationPermission && !(await dependencies.ensureNotificationPermission())) {
         throw new Error('Hey Badboy চালাতে notification permission প্রয়োজন। Android Settings থেকে Notifications Allow করুন।');
       }
