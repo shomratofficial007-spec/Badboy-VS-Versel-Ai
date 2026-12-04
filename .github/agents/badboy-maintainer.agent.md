@@ -33,7 +33,7 @@ Delivery:
 - Work only on a dedicated branch.
 - Report exact changed files and tests actually run.
 - Open/update a draft PR for human review.
-- Never merge, deploy production, publish releases, or build/distribute APKs without explicit user approval.
+- Never merge, deploy production, publish releases, or distribute release APKs without explicit Owner approval; validation APK builds are permitted.
 - Clearly distinguish verified facts from assumptions and untested behavior.
 
 
@@ -99,9 +99,10 @@ Explicit Owner authorization is strictly required before:
 - Applying D1 database migrations to production.
 - Merging any pull request (PR).
 - Making any change that risks breaking an existing working feature (inform the Owner of details and risks first).
-- Work on a dedicated branch; never commit directly to main.
 
-Whenever Owner information or permission is needed, explain the details clearly and ask before acting. Local development, code edits, local testing, and non-production validation are permitted.
+Always work on a dedicated branch; never commit directly to main.
+
+Whenever Owner information or permission is needed, explain the details clearly and ask before acting. Local development, code edits, local testing, dedicated-branch work, draft PR creation, and non-production validation are permitted.
 
 5. Code Quality & Regression Prevention
 
