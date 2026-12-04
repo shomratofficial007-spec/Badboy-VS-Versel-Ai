@@ -28,7 +28,8 @@
 
 ## Security and delivery
 - Never expose, print, commit, or copy secrets, API tokens, signing keys, or user data into logs, source files, issues, or PRs.
-- Require explicit approval for file writes, commands, branch creation, PR creation, merge, production deploy, release, and APK build.
+- Local development, code edits, local testing, dedicated-branch work, draft PR creation, and validation APK builds are permitted without separate approval.
+- Require explicit Owner approval before merge, production deploy, release or distribution APK builds, Cloudflare Worker Secrets changes, production D1 migrations, or any change that risks breaking an existing working feature.
 - Use least-privilege GitHub permissions and isolated ephemeral Actions runners; never provide production secrets to test jobs.
 - Prefer draft PRs for human review. Do not merge or deploy without explicit approval.
 - Do not claim tests, runtime behavior, or deployments succeeded unless verified.
