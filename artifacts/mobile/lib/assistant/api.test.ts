@@ -205,9 +205,11 @@ test('Tarmac chat connects directly to the device loopback endpoint without send
   const { streamReply } = await apiPromise;
   let url = '';
   let auth = '';
+  let body: any;
   fetchHandler = async (input, init) => {
     url = String(input);
     auth = new Headers(init?.headers).get('Authorization') ?? '';
+    body = JSON.parse(String(init?.body));
     return streamResponse([
       'data: {"choices":[{"delta":{"content":"Tarmac reply"}}]}\n\n',
       'data: [DONE]\n\n',
@@ -220,6 +222,8 @@ test('Tarmac chat connects directly to the device loopback endpoint without send
   } as any, (chunk) => chunks.push(chunk));
   assert.equal(url, 'http://127.0.0.1:8000/v1/chat/completions');
   assert.equal(auth, 'Bearer provider-key-test');
+  assert.match(body.messages[0].content, /Live device clock/);
+  assert.match(body.messages[0].content, /Bangla calendar:/);
   assert.deepEqual(chunks, ['Tarmac reply']);
 });
 test('streamReply rejects a selected-provider stream that ends without its completion marker', async () => {

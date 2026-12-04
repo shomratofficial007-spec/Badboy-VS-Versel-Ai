@@ -121,6 +121,32 @@ test('fast local chat streams one completion without planner, tools, or reviewer
   assert.deepEqual(stages, ['synthesizer']);
 });
 
+test('the live clock survives a maximum-length custom personality', async () => {
+  let systemPrompt = '';
+  await runLocalAgenticWorkflow({
+    message: 'আজ কী তারিখ?',
+    personality: 'x'.repeat(1000),
+    temporalContext: 'Live device clock (authoritative): TEST-CLOCK',
+    voiceLanguage: 'bn-BD',
+    developerMode: false,
+    mode: 'single',
+    history: [],
+    memoryContext: '',
+    skillContext: '',
+    enabledPlugins: [],
+    attachments: [],
+    requestCompletion: async () => { throw new Error('single-pass must not use non-streaming completion'); },
+    executeTool: async () => { throw new Error('single-pass must not execute tools'); },
+    streamFinal: async (messages, onChunk) => {
+      systemPrompt = String(messages[0]?.content ?? '');
+      onChunk('আজ টেস্ট তারিখ।');
+    },
+    onChunk: () => undefined,
+  });
+  assert.match(systemPrompt, /TEST-CLOCK/);
+  assert.equal(systemPrompt.includes('x'.repeat(1000)), true);
+});
+
 test('local tools mode keeps tool calling but skips planner and reviewer', async () => {
   const stages: string[] = [];
   const output: string[] = [];

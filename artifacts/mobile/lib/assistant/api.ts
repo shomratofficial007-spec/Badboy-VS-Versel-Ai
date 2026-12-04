@@ -274,8 +274,12 @@ async function streamConfiguredProviderReply(message: string, settings: Assistan
   const baseUrl = providerId === 'tarmac' ? normalizeTarmacBaseUrl(settings.aiBaseUrl || preset?.baseUrl || '') : normalizeProviderBaseUrl(settings.aiBaseUrl || preset?.baseUrl || '');
   const model = settings.aiModel.trim();
   if (!model) throw new Error('Settings থেকে একটি Model নির্বাচন করুন।');
+  // Configured providers bypass the Worker's system instruction, so inject the
+  // live device clock here as well. Otherwise a Tarmac/local model can guess
+  // the current date or Bengali calendar date.
+  const temporalContext = formatDeviceClockForPrompt(buildDeviceClock());
   const messages = [
-    { role: 'system', content: settings.personality + '\n\nLanguage preference: ' + settings.voiceLanguage + (settings.developerMode ? '\nDeveloper mode is enabled. Preserve existing behavior and explain code changes clearly.' : '') + (memoryContext ? '\n\nRelevant project memory:\n' + memoryContext.slice(0, 5000) : '') + (skillContext ? '\n\nLocal skill guidance:\n' + skillContext.slice(0, 4000) : '') },
+    { role: 'system', content: settings.personality + '\n\n' + temporalContext + '\n\nLanguage preference: ' + settings.voiceLanguage + (settings.developerMode ? '\nDeveloper mode is enabled. Preserve existing behavior and explain code changes clearly.' : '') + (memoryContext ? '\n\nRelevant project memory:\n' + memoryContext.slice(0, 5000) : '') + (skillContext ? '\n\nLocal skill guidance:\n' + skillContext.slice(0, 4000) : '') },
     ...history.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 3000) })),
     { role: 'user', content: message.trim() },
   ];
@@ -413,7 +417,7 @@ async function executeLocalAgentTool(name: string, rawArguments: string): Promis
         result: {
           ...clock,
           // Keep the original fields for older local prompts/parsers.
-          iso: clock.isoLocal,
+          iso: clock.isoUtc,
           timezone: clock.timeZone,
         },
       };
@@ -767,7 +771,8 @@ export async function streamAgenticReply(
       onRouteStatus?.({ route: 'local', provider: isTarmac ? 'Tarmac AI' : 'Local OmniRoute' });
       await runLocalAgenticWorkflow({
         message,
-        personality: personalityWithTemporalContext,
+        personality: settings.personality,
+        temporalContext: deviceClock,
         voiceLanguage: settings.voiceLanguage,
         developerMode: settings.developerMode,
         mode: workflowMode,
