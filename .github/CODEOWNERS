@@ -4,3 +4,11 @@
 
 # Protect the CODEOWNERS file itself
 .github/CODEOWNERS @shomratofficial007-spec
+
+# AI / developer rulebook files — changes require explicit Owner approval
+/AGENTS.md @shomratofficial007-spec
+/CLAUDE.md @shomratofficial007-spec
+/replit.md @shomratofficial007-spec
+/CONTRIBUTING.md @shomratofficial007-spec
+/.github/copilot-instructions.md @shomratofficial007-spec
+/.github/agents/badboy-maintainer.agent.md @shomratofficial007-spec
