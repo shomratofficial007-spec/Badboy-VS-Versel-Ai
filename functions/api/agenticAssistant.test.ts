@@ -52,8 +52,10 @@ test("tool registry exposes only safe deterministic tools and handles empty text
   });
   const date = executeAgentTool("current_datetime", "{}");
   assert.equal(date.ok, true);
-  assert.equal((date.result as { timezone: string }).timezone, "UTC");
+  assert.equal((date.result as { timezone: string }).timezone, "Asia/Dhaka");
   assert.match((date.result as { isoUtc: string }).isoUtc, /^\d{4}-\d\d-\d\dT/);
+  assert.match((date.result as { englishMonth: string }).englishMonth, /^[A-Z][a-z]+$/);
+  assert.match((date.result as { bengaliCalendarMonth: string }).bengaliCalendarMonth, /[\u0980-\u09FF]/);
   assert.deepEqual(executeAgentTool("count_words", JSON.stringify({ text: "Badboy AI works" })), {
     ok: true,
     result: { words: 3, characters: 15, charactersWithoutWhitespace: 13 },

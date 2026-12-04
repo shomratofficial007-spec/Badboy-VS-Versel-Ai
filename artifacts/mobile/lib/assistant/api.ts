@@ -10,6 +10,7 @@ import { evaluateSafeExpression, isFreeOpenRouterModel, LocalAgenticWorkflowErro
 // unrelated legacy Voice-Memory-Assistant Worker.
 import { apiUrl } from "./ownerJsonRequest";
 import { DEFAULT_AGENT_PLUGIN_IDS, type AgentPluginId } from "./pluginCatalog";
+import { buildDeviceClock, formatDeviceClockForPrompt } from "./liveClock";
 async function ownerAuthorizationHeader(): Promise<string> {
   const token = await getOwnerToken();
   if (!token) {
@@ -273,8 +274,12 @@ async function streamConfiguredProviderReply(message: string, settings: Assistan
   const baseUrl = providerId === 'tarmac' ? normalizeTarmacBaseUrl(settings.aiBaseUrl || preset?.baseUrl || '') : normalizeProviderBaseUrl(settings.aiBaseUrl || preset?.baseUrl || '');
   const model = settings.aiModel.trim();
   if (!model) throw new Error('Settings থেকে একটি Model নির্বাচন করুন।');
+  // Configured providers bypass the Worker's system instruction, so inject the
+  // live device clock here as well. Otherwise a Tarmac/local model can guess
+  // the current date or Bengali calendar date.
+  const temporalContext = formatDeviceClockForPrompt(buildDeviceClock());
   const messages = [
-    { role: 'system', content: settings.personality + '\n\nLanguage preference: ' + settings.voiceLanguage + (settings.developerMode ? '\nDeveloper mode is enabled. Preserve existing behavior and explain code changes clearly.' : '') + (memoryContext ? '\n\nRelevant project memory:\n' + memoryContext.slice(0, 5000) : '') + (skillContext ? '\n\nLocal skill guidance:\n' + skillContext.slice(0, 4000) : '') },
+    { role: 'system', content: settings.personality + '\n\n' + temporalContext + '\n\nLanguage preference: ' + settings.voiceLanguage + (settings.developerMode ? '\nDeveloper mode is enabled. Preserve existing behavior and explain code changes clearly.' : '') + (memoryContext ? '\n\nRelevant project memory:\n' + memoryContext.slice(0, 5000) : '') + (skillContext ? '\n\nLocal skill guidance:\n' + skillContext.slice(0, 4000) : '') },
     ...history.slice(-8).map(({ role, content }) => ({ role, content: content.slice(0, 3000) })),
     { role: 'user', content: message.trim() },
   ];
@@ -360,7 +365,13 @@ export async function streamReply(
   settings: AssistantSettings,
   onChunk: (chunk: string) => void,
 ) {
-  if (settings.aiProvider && settings.aiProvider !== 'server') {
+  const usesConfiguredProvider = Boolean(settings.aiProvider && settings.aiProvider !== 'server');
+  // A fresh install defaults to Tarmac. If the on-device key was never saved,
+  // use the authenticated Worker instead of failing the first message.
+  const tarmacNeedsServerFallback = usesConfiguredProvider
+    && settings.aiProvider === 'tarmac'
+    && !(await getProviderApiKey('tarmac'));
+  if (usesConfiguredProvider && !tarmacNeedsServerFallback) {
     await streamConfiguredProviderReply(message, settings, onChunk);
     return;
   }
@@ -400,7 +411,16 @@ async function executeLocalAgentTool(name: string, rawArguments: string): Promis
     }
     if (name === 'current_datetime') {
       requireExactKeys(args, []);
-      return { ok: true, result: { iso: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'local' } };
+      const clock = buildDeviceClock();
+      return {
+        ok: true,
+        result: {
+          ...clock,
+          // Keep the original fields for older local prompts/parsers.
+          iso: clock.isoUtc,
+          timezone: clock.timeZone,
+        },
+      };
     }
     if (name === 'count_words') {
       requireExactKeys(args, ['text']);
@@ -647,14 +667,24 @@ export async function streamAgenticReply(
   onRouteStatus?: (status: AgentRouteStatus) => void,
   onAgentStage?: (status: AgentStageStatus) => void,
 ) {
-  const selectedProvider = settings.aiProvider && settings.aiProvider !== 'server' ? settings.aiProvider : null;
-  const selectedPreset = selectedProvider ? AI_PROVIDER_PRESETS.find((item) => item.id === selectedProvider) : undefined;
-  const usesSelectedProvider = Boolean(selectedProvider && (selectedProvider === 'tarmac' || !settings.localOmniRouteEnabled));
-  const selectedBaseUrl = usesSelectedProvider && selectedProvider ? (selectedProvider === 'tarmac' ? normalizeTarmacBaseUrl(settings.aiBaseUrl || selectedPreset?.baseUrl || '') : normalizeProviderBaseUrl(settings.aiBaseUrl || selectedPreset?.baseUrl || '')) : '';
+  const configuredProvider = settings.aiProvider && settings.aiProvider !== 'server' ? settings.aiProvider : null;
+  const selectedPreset = configuredProvider ? AI_PROVIDER_PRESETS.find((item) => item.id === configuredProvider) : undefined;
+  const usesSelectedProvider = Boolean(configuredProvider && (configuredProvider === 'tarmac' || !settings.localOmniRouteEnabled));
+  const selectedBaseUrl = usesSelectedProvider && configuredProvider ? (configuredProvider === 'tarmac' ? normalizeTarmacBaseUrl(settings.aiBaseUrl || selectedPreset?.baseUrl || '') : normalizeProviderBaseUrl(settings.aiBaseUrl || selectedPreset?.baseUrl || '')) : '';
   const selectedModel = (settings.aiModel ?? '').trim();
-  const selectedApiKey = usesSelectedProvider && selectedProvider ? await getProviderApiKey(selectedProvider) : null;
+  const selectedApiKey = usesSelectedProvider && configuredProvider ? await getProviderApiKey(configuredProvider) : null;
+  let selectedProvider = configuredProvider;
+  let providerSetupFallbackReason: string | null = null;
   if (usesSelectedProvider && selectedProvider && (!selectedModel || !selectedBaseUrl || !selectedApiKey)) {
-    throw new Error(!selectedModel ? 'Settings থেকে একটি Model নির্বাচন করুন।' : !selectedApiKey ? 'নির্বাচিত Provider-এর API Key Secure Storage-এ নেই।' : 'Provider Base URL সঠিক নয়।');
+    if (selectedProvider === 'tarmac' && !selectedApiKey && selectedBaseUrl && selectedModel) {
+      // Fresh installs default to on-device Tarmac. The Tarmac key is optional
+      // until the owner configures the local service, so fall back to the
+      // authenticated Worker instead of failing the very first message.
+      providerSetupFallbackReason = 'Tarmac API Key সংরক্ষিত নেই; সার্ভার AI ব্যবহার করা হচ্ছে।';
+      selectedProvider = null;
+    } else {
+      throw new Error(!selectedModel ? 'Settings থেকে একটি Model নির্বাচন করুন।' : !selectedApiKey ? 'নির্বাচিত Provider-এর API Key Secure Storage-এ নেই।' : 'Provider Base URL সঠিক নয়।');
+    }
   }
   if (!Array.isArray(attachments) || attachments.length > 4) {
     throw new Error('সর্বোচ্চ ৪টি বৈধ attachment নির্বাচন করুন।');
@@ -675,6 +705,8 @@ export async function streamAgenticReply(
   const safeSkillContext = skillContext.trim().slice(0, 4000);
   const toolIntent = isToolIntentMessage(message);
   const workflowMode: 'single' | 'tools' | 'multi' = settings.developerMode ? 'multi' : toolIntent ? 'tools' : 'single';
+  const deviceClock = formatDeviceClockForPrompt(buildDeviceClock());
+  const personalityWithTemporalContext = `${settings.personality}\n\n${deviceClock}`;
   const sendAgenticRequest = async (
     providerId: typeof selectedProvider,
     baseUrl: string,
@@ -694,7 +726,7 @@ export async function streamAgenticReply(
       body: JSON.stringify({
         message,
         ...(providerId ? { provider: { providerId, baseUrl, model } } : {}),
-        personality: `${settings.personality}\n\nLanguage preference: ${settings.voiceLanguage}.`,
+        personality: `${personalityWithTemporalContext}\n\nLanguage preference: ${settings.voiceLanguage}.`,
         memoryContext: safeMemoryContext,
         skillContext: safeSkillContext,
         developerMode: settings.developerMode,
@@ -711,7 +743,7 @@ export async function streamAgenticReply(
     await streamSseResponse(response, onText, requestStartedAt);
   };
 
-  if (settings.localOmniRouteEnabled || selectedProvider === 'tarmac') {
+  if (selectedProvider === 'tarmac' || (settings.localOmniRouteEnabled && !providerSetupFallbackReason)) {
     const isTarmac = selectedProvider === 'tarmac';
     let localEmitted = false;
     try {
@@ -740,6 +772,7 @@ export async function streamAgenticReply(
       await runLocalAgenticWorkflow({
         message,
         personality: settings.personality,
+        temporalContext: deviceClock,
         voiceLanguage: settings.voiceLanguage,
         developerMode: settings.developerMode,
         mode: workflowMode,
@@ -797,7 +830,11 @@ export async function streamAgenticReply(
     }
   }
 
-  onRouteStatus?.({ route: 'worker', provider: selectedProvider ?? 'Server AI' });
+  onRouteStatus?.({
+    route: 'worker',
+    provider: selectedProvider ?? 'Server AI',
+    ...(providerSetupFallbackReason ? { reason: providerSetupFallbackReason } : {}),
+  });
   let primaryEmitted = false;
   try {
     await sendAgenticRequest(selectedProvider, selectedBaseUrl, selectedModel, selectedApiKey, (chunk) => {
