@@ -64,6 +64,9 @@ mock.module('react-native', {
     View: host('section'),
   },
 });
+mock.module('react-native-keyboard-controller', {
+  namedExports: { KeyboardAvoidingView: host('main') },
+});
 mock.module('expo-router', {
   namedExports: {
     Redirect: ({ href }: { href: string }) => React.createElement('output', { 'data-redirect': href }, `redirect:${href}`),
