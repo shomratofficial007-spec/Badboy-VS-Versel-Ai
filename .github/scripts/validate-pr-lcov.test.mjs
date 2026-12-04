@@ -86,3 +86,18 @@ test("excludes tests, declarations, removed files, and Expo Router screens", () 
   assert.equal(isCoverageSource(sourceFile("@@ -1,0 +1,1 @@\n+x", { filename: "artifacts/mobile/app/index.tsx" })), false);
   assert.equal(isCoverageSource(sourceFile("@@ -1,0 +1,1 @@\n+x", { status: "removed" })), false);
 });
+
+test("excludes mobile test infrastructure from changed-source coverage", () => {
+  for (const filename of [
+    "artifacts/mobile/__tests__/helpers/assistantContextMock.tsx",
+    "artifacts/mobile/jest.setup.ts",
+    "artifacts/mobile/jest.config.js",
+    "artifacts/mobile/scripts/check-ui-coverage.js",
+  ]) {
+    assert.equal(
+      isCoverageSource(sourceFile("@@ -1,0 +1,1 @@\n+x", { filename })),
+      false,
+      filename
+    );
+  }
+});

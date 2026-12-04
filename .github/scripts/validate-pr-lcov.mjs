@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 const SOURCE_FILE = /^(?:functions|lib|artifacts\/mobile)\/.*\.(?:ts|tsx)$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:ts|tsx)$/;
+const TEST_INFRASTRUCTURE = /^(?:artifacts\/mobile\/__tests__\/|artifacts\/mobile\/jest\.(?:config|setup)\.(?:js|ts)$|artifacts\/mobile\/scripts\/)/;
 const ROUTER_SCREEN = /^artifacts\/mobile\/app\//;
 
 export function isCoverageSource(file) {
@@ -12,6 +13,7 @@ export function isCoverageSource(file) {
     && Number(file.additions ?? 0) > 0
     && SOURCE_FILE.test(file.filename ?? "")
     && !TEST_FILE.test(file.filename)
+    && !TEST_INFRASTRUCTURE.test(file.filename)
     && !file.filename.endsWith(".d.ts")
     && !ROUTER_SCREEN.test(file.filename);
 }
