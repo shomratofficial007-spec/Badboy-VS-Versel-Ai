@@ -1057,6 +1057,34 @@ function releaseWebPlayback(): void {
   }
 }
 
+/** Unicode block for Bangla (Bengali) script: [\u0980-\u09FF]. */
+const BANGLA_SCRIPT_REGEX = /[\u0980-\u09FF]/;
+
+/** Bangla voice locale used when the spoken text contains Bangla script. */
+export const BANGLA_SPEECH_LANGUAGE = 'bn-BD';
+/** Alternative Bangla voice locale; either satisfies automatic Bangla voice selection. */
+export const BANGLA_SPEECH_LANGUAGE_ALT = 'bn-IN';
+/** English voice locale used when the spoken text contains no Bangla script. */
+export const ENGLISH_SPEECH_LANGUAGE = 'en-US';
+
+export type AutoSpeechVoiceLanguage =
+  | typeof BANGLA_SPEECH_LANGUAGE
+  | typeof ENGLISH_SPEECH_LANGUAGE;
+
+/** True when the text contains at least one Bangla (Bengali) character. */
+export function containsBanglaText(text: string): boolean {
+  return BANGLA_SCRIPT_REGEX.test(text);
+}
+
+/**
+ * Automatic voice selection from the spoken text itself:
+ * Bangla text → bn-BD (bn-IN also acceptable), anything else → en-US.
+ * The detected text language always wins over default/requested locales.
+ */
+export function detectSpeechVoiceLanguage(text: string): AutoSpeechVoiceLanguage {
+  return containsBanglaText(text) ? BANGLA_SPEECH_LANGUAGE : ENGLISH_SPEECH_LANGUAGE;
+}
+
 /** Prefer free cloud TTS; fall back to the existing device/browser TTS on failure. */
 export function speak(
   text: string,
@@ -1071,6 +1099,10 @@ export function speak(
     callbacks.onError?.(new Error('পড়ে শোনানোর মতো কোনো লেখা নেই।'));
     return false;
   }
+  // Automatic voice change: pick the voice/language from the text itself,
+  // ignoring any default or requested locale passed as `lang`.
+  void lang;
+  const effectiveLang = detectSpeechVoiceLanguage(clean);
   stopSpeaking();
   // Speech playback must not continue unexpectedly after the app moves to background.
   if (getPlatformOS() !== 'web' && getPlatformOS() !== 'node') {
@@ -1131,7 +1163,7 @@ export function speak(
     if (os !== 'web' && os !== 'node' && speechModule) {
       try {
         speechModule.speak(clean, {
-          language: lang, pitch: 1, rate: 1,
+          language: effectiveLang, pitch: 1, rate: 1,
           ...(voiceIdentifier ? { voice: voiceIdentifier } : {}),
           onStart: () => { if (isCurrent()) callbacks.onStart?.(); },
           onDone: finish, onStopped: finish,
@@ -1143,7 +1175,7 @@ export function speak(
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         const utterance = new SpeechSynthesisUtterance(clean);
-        utterance.lang = lang;
+        utterance.lang = effectiveLang;
         if (voiceIdentifier) {
           const selectedVoice = window.speechSynthesis.getVoices().find((voice) => voice.voiceURI === voiceIdentifier || voice.name === voiceIdentifier);
           if (selectedVoice) utterance.voice = selectedVoice;
@@ -1176,7 +1208,7 @@ export function speak(
       });
       let bytes: Uint8Array;
       try {
-        bytes = await Promise.race([requestSpeech(clean, lang), timeout]);
+        bytes = await Promise.race([requestSpeech(clean, effectiveLang), timeout]);
       } finally {
         if (requestWatchdog) clearTimeout(requestWatchdog);
         requestWatchdog = null;

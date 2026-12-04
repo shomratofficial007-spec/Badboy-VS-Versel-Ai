@@ -12,7 +12,6 @@ import {
   Animated,
   FlatList,
   Keyboard,
-  KeyboardAvoidingView,
   Linking,
   Image,
   Modal,
@@ -26,6 +25,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+// Adaptive keyboard avoiding on every platform and every screen size (works with the app-wide KeyboardProvider).
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { BadboyLogo } from '@/components/BadboyLogo';
 import { MarkdownText } from '@/components/MarkdownText';
 import {
@@ -1560,8 +1561,9 @@ export default function ChatScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.screen, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 4 : 0}
+      behavior="padding"
+      automaticOffset
+      keyboardVerticalOffset={0}
     >
       {/* Badboy Futuristic Top Bar */}
       <View

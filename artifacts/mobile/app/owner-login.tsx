@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   ImageBackground,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +10,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+// Adaptive keyboard avoiding on every platform and every screen size (works with the app-wide KeyboardProvider).
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useOwnerAuth } from '@/context/OwnerAuthContext';
 import { Redirect } from 'expo-router';
 import { getOwnerRouteRedirect } from '@/lib/assistant/ownerAuth';
@@ -49,7 +49,9 @@ export default function OwnerLoginScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.screen}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
+      automaticOffset
+      keyboardVerticalOffset={0}
     >
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingHorizontal: width < 360 ? 12 : 18, gap: 18 * scale }]}
