@@ -3,7 +3,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   AppState,
   Linking,
@@ -13,7 +12,6 @@ import {
   Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useAssistant } from '@/context/AssistantContext';
@@ -35,7 +33,6 @@ import { useColors } from '@/hooks/useColors';
 import { ProviderManagerSection } from '@/components/ProviderManagerSection';
 import { SettingsCategoryList, SETTINGS_CATEGORIES } from '@/components/settings/SettingsCategoryList';
 import { SettingsHeader } from '@/components/settings/SettingsHeader';
-import { SettingSwitch } from '@/components/settings/SettingSwitch';
 import { SettingsAccountSection } from '@/components/settings/SettingsAccountSection';
 import { SettingsAiSection } from '@/components/settings/SettingsAiSection';
 import { SettingsAppearanceSection } from '@/components/settings/SettingsAppearanceSection';
