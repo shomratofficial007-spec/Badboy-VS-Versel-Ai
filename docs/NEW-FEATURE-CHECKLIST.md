@@ -1,0 +1,159 @@
+# New Feature Checklist (Definition of Done)
+
+This checklist is mandatory for every new feature, bug fix, refactor, dependency
+change, API change, and D1 migration in Badboy AI. It implements the Owner's five
+Strict Rules and the canonical rulebook in [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+
+> If a change can affect an existing working feature, stop and ask the Owner for
+> explicit permission before proceeding. Never break an existing feature to make
+> a new one easier to build.
+
+## 1. Strict Rules (non-negotiable)
+
+1. **Never Break Existing Features.** Previously working features must keep
+   working. If a change risks affecting any existing feature, inform the Owner of
+   the details and risks and obtain explicit permission before proceeding.
+2. **Fix Existing Issues.** If an existing feature has a bug that you discover
+   while building a new feature, fix it in the same change without introducing
+   regressions.
+3. **Real & Verified Code Only.** Use real, up-to-date, actively maintained, and
+   compatible code. Never ship fake code, placeholders, or unverified code in
+   production paths. Run every relevant test and verify the result before
+   committing. Never report false or misleading success.
+4. **Android Compatibility.** Every feature must work reliably across Android
+   versions, device brands, models, and screen sizes. Do not introduce
+   device-specific or Android-version-specific regressions.
+5. **Single Source of Project Rules.** `CONTRIBUTING.md` is the canonical
+   rulebook. `AGENTS.md`, `CLAUDE.md`, and `replit.md` are synchronized mirrors;
+   if a mirror conflicts with `CONTRIBUTING.md`, `CONTRIBUTING.md` wins.
+
+## 2. Before You Start
+
+- [ ] Write the acceptance criteria and the exact user-visible behavior.
+- [ ] Identify every affected screen, component, hook, API route, D1 table,
+      permission, and existing test.
+- [ ] Establish a regression baseline: run the relevant existing tests on the
+      current branch before editing.
+- [ ] If the change can affect an existing feature, describe the risk to the
+      Owner and get explicit permission before editing.
+- [ ] Keep one PR to one scope. Do not mix unrelated phases, refactors, or fixes.
+- [ ] Confirm the change does not introduce secrets, production data, or
+      unverified dependencies.
+
+## 3. Test Matrix
+
+| Change type | Minimum required tests | Commands |
+| --- | --- | --- |
+| Pure logic / `lib/` | New or updated `*.test.ts` using `node:test` | `pnpm --filter @workspace/mobile run test` |
+| UI component / screen | New or updated `__tests__/**/*.rntl.test.tsx` using Jest + RNTL | `pnpm --filter @workspace/mobile run test:ui:coverage` |
+| Mobile app overall | Typecheck, test typecheck, production build | `pnpm --filter @workspace/mobile run typecheck`, `typecheck:test`, `build` |
+| Chat / voice / device control | Existing chat and voice tests plus real-device QA | RNTL suites + Android APK + manual flow |
+| Worker / API | Endpoint tests including success, error, auth, validation, and timeout | `pnpm --filter @workspace/functions test` |
+| D1 schema or data | Sequential migration, local apply, data-preservation check | Local D1 apply + `D1 Migration Validation` CI |
+| Native / Android feature | Debug APK build, install, and real-device QA | Android APK CI + owner device check |
+| Dependency change | Lockfile update, advisory review, license and SBOM checks | `pnpm install --frozen-lockfile` + Dependency Review/License/SBOM CI |
+| Docs-only | Markdown links and affected command references | No code tests required, but CI must still pass |
+
+### Test conventions
+
+- Logic tests use `node:test` and live in `*.test.ts` files.
+- UI tests use Jest + React Native Testing Library and must be named
+  `__tests__/**/*.rntl.test.tsx`. Do not put RNTL tests in the `node:test` glob.
+- Every bug fix needs a regression test that fails before the fix.
+- New components and screens must be added to `collectCoverageFrom` in
+  `artifacts/mobile/jest.config.js` so the coverage gate actually covers them.
+- Test loading, empty, error, permission-denied, and offline states for new UI.
+- Test API validation, unauthorized access, upstream failure, and timeout paths
+  for new Worker routes.
+
+### Coverage gate
+
+`npm run test:ui:coverage` enforces:
+
+| Metric | Aggregate minimum | Per-file minimum for `components/**` |
+| --- | --- | --- |
+| Statements | 65% | 65% |
+| Branches | 60% | 60% |
+| Functions | 40% | 40% |
+| Lines | 65% | 65% |
+
+Do not lower these thresholds to make a PR pass. Add focused tests instead.
+
+## 4. Required CI Gates
+
+All of these must complete successfully before a PR is Ready. Pending, queued,
+cancelled, or skipped checks are not passes.
+
+- **Build and test:** Mobile checks, Build and Test, Coverage Validation,
+  SonarCloud Code Analysis, SonarCloud Coverage Analysis.
+- **Security:** Secret Scan, Semgrep SAST and Secrets, Semgrep Security Scan,
+  CodeQL (actions, JavaScript/TypeScript, Java/Kotlin), Dependency Review,
+  License Compliance, Mobile SBOM.
+- **Backend and data:** PR 102 Backend Validation, D1 Migration Validation,
+  API Security Tests, Authentication Tests.
+- **Android:** Validate and build Android debug APK, Prebuild Expo Android and
+  assemble release APK, Upstream Workflows.
+- **Other required checks:** Detekt, OWASP ZAP Baseline, AI SDK validation.
+
+If a check is flaky, rerun it and report the real result. Never describe a
+pending or skipped check as passed.
+
+## 5. Definition of Done
+
+A feature is Done only when all of the following are true:
+
+- [ ] Acceptance criteria are implemented and manually checked.
+- [ ] Existing features are preserved; no regression is observed.
+- [ ] Logic, UI, API, and regression tests are added or updated.
+- [ ] All required local commands pass.
+- [ ] The UI coverage gate passes.
+- [ ] Typecheck and production build pass.
+- [ ] Every required CI check is green.
+- [ ] Android device/emulator QA is complete for device-facing changes.
+- [ ] Security, secret, dependency, and license checks are clean.
+- [ ] Documentation is updated.
+- [ ] The Owner report is ready and truthful.
+
+No checklist can guarantee 100% behavior on every Android device, network, and
+backend condition. "100% Done" means every known path above is verified and no
+known regression remains.
+
+## 6. Owner Report Format
+
+Every PR or handoff must report these items separately:
+
+1. Files and components inspected.
+2. Files changed.
+3. Root cause or feature design.
+4. Fix or feature implemented.
+5. Tests executed and their actual results.
+6. Typecheck and build results.
+7. CI results, reported separately.
+8. Remaining issues and limitations.
+9. Ready/Not ready with a truthful completion percentage.
+
+Owner-facing summaries must be **Bangla, concise, and include a copyable prompt
+block** when the next action or approval is needed. File paths, commands, and CI
+check names may remain in English.
+
+## 7. Merge Gate
+
+A PR may be merged only when:
+
+- every required CI check has completed successfully;
+- there are no pending, queued, cancelled, or skipped checks presented as passes;
+- merge conflicts are resolved and review comments are addressed;
+- regression tests for affected existing features pass;
+- the architecture rules in `CONTRIBUTING.md` remain intact;
+- the Owner has given explicit merge approval.
+
+Never merge automatically. Ask the Owner before merging.
+
+## 8. References
+
+- [`CONTRIBUTING.md`](../CONTRIBUTING.md) — canonical rulebook.
+- [`docs/DRAFT-UI-TESTABILITY-CHAT.md`](./DRAFT-UI-TESTABILITY-CHAT.md) — chat
+  test foundation and RNTL structure.
+- [`docs/UI-TESTABILITY-SCREENS.md`](./UI-TESTABILITY-SCREENS.md) — screen
+  splitting and component coverage.
+- [`docs/E2E-MAESTRO.md`](./E2E-MAESTRO.md) — opt-in device E2E flows.
