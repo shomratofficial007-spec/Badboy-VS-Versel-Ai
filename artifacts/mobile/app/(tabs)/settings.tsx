@@ -36,9 +36,15 @@ import { ProviderManagerSection } from '@/components/ProviderManagerSection';
 import { SettingsCategoryList, SETTINGS_CATEGORIES } from '@/components/settings/SettingsCategoryList';
 import { SettingsHeader } from '@/components/settings/SettingsHeader';
 import { SettingSwitch } from '@/components/settings/SettingSwitch';
+import { SettingsAccountSection } from '@/components/settings/SettingsAccountSection';
 import { SettingsAiSection } from '@/components/settings/SettingsAiSection';
-import { SettingsVoiceSection } from '@/components/settings/SettingsVoiceSection';
+import { SettingsAppearanceSection } from '@/components/settings/SettingsAppearanceSection';
 import { SettingsDeveloperSection } from '@/components/settings/SettingsDeveloperSection';
+import { SettingsJarvisSection } from '@/components/settings/SettingsJarvisSection';
+import { SettingsManagementSection } from '@/components/settings/SettingsManagementSection';
+import { SettingsPrivacySection } from '@/components/settings/SettingsPrivacySection';
+import { SettingsVoiceSection } from '@/components/settings/SettingsVoiceSection';
+import { SettingsTelegramSection } from '@/components/settings/SettingsTelegramSection';
 import {
   canDrawFloatingAssistant,
   openFloatingAssistantPermissionSettings,
@@ -79,6 +85,21 @@ import {
 import { resolveDeveloperEngine } from '@/lib/assistant/developerEngine';
 import type { DeveloperEngineMode } from '@/lib/assistant/types';
 import { openAllowedApp, openCalendarDraft, openDeviceSettings, scheduleLocalReminder, type AllowedAppId, type DeviceSettingsId } from '@/lib/assistant/deviceControl';
+
+const ROADMAP_ITEMS = [
+  ['webDevelopment', 'Web Development', 'ওয়েব অ্যাপ, API ও Cloudflare উন্নয়ন'],
+  ['appDevelopment', 'App Development', 'Android / iOS অ্যাপ ও APK workflow'],
+  ['selfDevelopment', 'Self Development', 'Badboy-এর নিজের সক্ষমতা উন্নয়ন'],
+  ['autonomousAgent', 'Autonomous Task Manager', 'অনুমোদিত কাজ পরিকল্পনা ও ধাপে ধাপে সম্পাদন'],
+  ['projectBrain', 'Project Brain', 'প্রজেক্ট ফাইল, আর্কিটেকচার ও সিদ্ধান্তের জ্ঞানভান্ডার'],
+  ['autoQA', 'Auto QA & Testing', 'স্বয়ংক্রিয় পরীক্ষা, bug detection ও validation'],
+  ['pluginMarketplace', 'Plugin Marketplace', 'নতুন টুল ও external app সংযোগ'],
+  ['providerManager', 'AI Provider Manager', 'একাধিক AI provider, model ও fallback নিয়ন্ত্রণ'],
+  ['automationHub', 'Automation Hub', 'রিমাইন্ডার, সময়সূচি ও recurring workflow'],
+  ['releaseRecovery', 'Release & Recovery', 'Preview, release, rollback ও recovery workflow'],
+  ['integrations', 'App Integrations', 'Telegram এবং ভবিষ্যতের app integrations'],
+  ['localMemoryControls', 'Advanced Memory', 'মেমোরি review, edit, export ও delete controls'],
+] as const;
 
 interface LocalTelegramMessage {
   id: number;
@@ -739,6 +760,14 @@ export default function SettingsScreen() {
       { text: 'বন্ধ করুন', style: 'cancel' },
     ]);
   };
+  const openExternalLink = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch (cause) {
+      Alert.alert('লিংক খোলা যায়নি', cause instanceof Error ? cause.message : 'আবার চেষ্টা করুন।');
+    }
+  };
+
   const openLoginSecurity = () => {
     Alert.alert('Login Security', 'Owner Login বাধ্যতামূলক। Token Android SecureStore/Keystore-এ রাখা হয় এবং third-party AI Provider-এ পাঠানো হয় না। Security বন্ধ করার কোনো option নেই।', [
       { text: 'Re-authenticate', style: 'destructive', onPress: requestOwnerReauthentication },
@@ -874,56 +903,17 @@ export default function SettingsScreen() {
       )}
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'account' ? (
-        <>
-      <Text onLayout={recordSettingsSection('account')} style={[styles.eyebrow, { color: colors.primary }]}>ACCOUNT &amp; ACCESS</Text>
-      <View style={[styles.section, sectionCard]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Open Owner Panel" onPress={openOwnerPanel} style={styles.sectionTitleRow}>
-          <Feather name="user" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground, flex: 1 }]}>Owner Panel</Text>
-          <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-        </Pressable>
-        <Text style={[styles.body, { color: colors.mutedForeground }]}>Manage owner features & access</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Token Management" onPress={requestOwnerReauthentication} style={[styles.accountInfoRow, { borderColor: colors.border }]}>
-          <Feather name="key" size={19} color={colors.primary} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Token Management</Text>
-            <Text style={[styles.body, { color: colors.mutedForeground }]}>Replace the owner token through verified Owner Login</Text>
-          </View>
-          <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Login Security" onPress={openLoginSecurity} style={[styles.accountInfoRow, { borderColor: colors.border }]}>
-          <Feather name="lock" size={19} color={colors.primary} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Login Security</Text>
-            <Text style={[styles.body, { color: colors.mutedForeground }]}>Owner login is mandatory and cannot be disabled</Text>
-          </View>
-          <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-        </Pressable>
-      </View>
-      <Pressable
-        onPress={() => Alert.alert('চ্যাট ইতিহাস মুছবেন?', 'এই ফোনে সংরক্ষিত সব chat history মুছে যাবে।', [
-          { text: 'বাতিল', style: 'cancel' },
-          { text: 'মুছুন', style: 'destructive', onPress: () => void clearChat() },
-        ])}
-        style={[styles.dangerButton, { borderColor: colors.border }]}
-      >
-        <Feather name="trash-2" size={16} color={colors.destructive} />
-        <Text style={{ color: colors.destructive, fontWeight: '700' }}>চ্যাট ইতিহাস মুছুন</Text>
-      </Pressable>
-
-      <Pressable
-        onPress={() => Alert.alert('Owner Login থেকে বের হবেন?', 'আবার Badboy ব্যবহার করতে Owner Token দিতে হবে। ফোনের Chat History ও Memory মুছবে না।', [
-          { text: 'বাতিল', style: 'cancel' },
-          { text: 'Sign Out', style: 'destructive', onPress: () => void signOut().catch((cause) => Alert.alert('Sign Out ব্যর্থ', cause instanceof Error ? cause.message : 'SecureStore থেকে Token মুছতে সমস্যা হয়েছে।')) },
-        ])}
-        style={[styles.dangerButton, { borderColor: colors.border }]}
-      >
-        <Feather name="log-out" size={16} color={colors.destructive} />
-        <Text style={{ color: colors.destructive, fontWeight: '700' }}>Owner Sign Out</Text>
-      </Pressable>
-
-
-        </>
+        <SettingsAccountSection
+          colors={colors}
+          styles={styles}
+          sectionCard={sectionCard}
+          recordSettingsSection={recordSettingsSection}
+          onOpenOwnerPanel={openOwnerPanel}
+          onRequestOwnerReauthentication={requestOwnerReauthentication}
+          onOpenLoginSecurity={openLoginSecurity}
+          onClearChat={() => { void clearChat(); }}
+          onSignOut={() => { void signOut().catch((cause) => Alert.alert('Sign Out ব্যর্থ', cause instanceof Error ? cause.message : 'SecureStore থেকে Token মুছতে সমস্যা হয়েছে।')); }}
+        />
       ) : null}
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'ai' ? (
@@ -944,82 +934,27 @@ export default function SettingsScreen() {
       ) : null}
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'appearance' ? (
-        <>
-      <Text onLayout={recordSettingsSection('appearance')} style={[styles.eyebrow, { color: colors.primary }]}>APPEARANCE</Text>
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}><Feather name="droplet" size={17} color={colors.primary} /><Text style={[styles.sectionTitle,{color:colors.foreground}]}>অ্যাপ থিম</Text></View>
-        <Text style={[styles.body,{color:colors.mutedForeground,marginBottom:10}]}>পছন্দের রং বেছে নাও। পরিবর্তন সঙ্গে সঙ্গে পুরো অ্যাপে দেখা যাবে এবং এই ফোনেই সংরক্ষিত থাকবে।</Text>
-        <View style={{flexDirection:'row',flexWrap:'wrap',gap:9}}>
-          {([
-            {id:'badboy',label:'Badboy Neon Blue',color:'#c026ff'}, {id:'neon',label:'Badboy Violet',color:'#9b8cff'}, {id:'ocean',label:'Ocean Blue',color:'#38bdf8'}, {id:'purple',label:'Purple',color:'#c084fc'}, {id:'emerald',label:'Emerald',color:'#34d399'}, {id:'sunset',label:'Sunset',color:'#fb923c'}, {id:'light',label:'Light',color:'#2563eb'},
-          ] as const).map(theme => { const selected=settings.theme===theme.id; return <Pressable key={theme.id} onPress={()=>updateSettings({theme:theme.id})} accessibilityRole="button" accessibilityState={{selected}} style={{width:'31%',minHeight:66,borderWidth:selected?2:1,borderColor:selected?colors.primary:colors.border,borderRadius:13,padding:9,alignItems:'center',justifyContent:'center',gap:6,backgroundColor:colors.background}}><View style={{width:22,height:22,borderRadius:11,backgroundColor:theme.color}}/><Text style={{fontSize:11,fontWeight:selected?'800':'600',color:colors.foreground}}>{theme.label}</Text>{selected?<Feather name="check-circle" size={13} color={colors.primary}/>:null}</Pressable>; })}
-        </View>
-      </View>
-
-
-        </>
+        <SettingsAppearanceSection
+          colors={colors}
+          styles={styles}
+          sectionCard={sectionCard}
+          settings={settings}
+          updateSettings={updateSettings}
+          recordSettingsSection={recordSettingsSection}
+        />
       ) : null}
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'privacy' ? (
-        <>
-      <Text onLayout={recordSettingsSection('privacy')} style={[styles.eyebrow, { color: colors.primary }]}>PRIVACY &amp; PERSONALIZATION</Text>
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="wifi" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>AI ও গোপনীয়তা</Text>
-        </View>
-        <SettingSwitch
+        <SettingsPrivacySection
           colors={colors}
-          title="অনলাইন AI"
-          subtitle={settings.onlineAI ? 'বর্তমান বার্তার সঙ্গে শেষ ৮টি chat message, প্রাসঙ্গিক Cloudflare Project Memory এবং সক্রিয় skill context নির্বাচিত AI provider/Worker-এ পাঠানো হতে পারে। Private Device Memory নোট পাঠানো হয় না।' : 'Online AI request বন্ধ; chat message AI provider/Worker-এ পাঠানো হচ্ছে না।'}
-          value={settings.onlineAI}
-          onValueChange={(value) => updateSettings({ onlineAI: value })}
+          styles={styles}
+          sectionCard={sectionCard}
+          settings={settings}
+          updateSettings={updateSettings}
+          recordSettingsSection={recordSettingsSection}
+          personalityDraft={personalityDraft}
+          setPersonalityDraft={setPersonalityDraft}
         />
-        <Text style={[styles.smallNote, { color: colors.mutedForeground, marginTop: 8 }]}>
-          {Platform.OS === 'web'
-            ? 'Chat history browser storage-এ থাকে; app এটি encrypt করে না। Password বা API key chat-এ লিখো না।'
-            : 'Chat history এই app-এর private AsyncStorage-এ থাকে, SecureStore encryption নয়। Password বা API key chat-এ লিখো না; প্রয়োজন হলে Clear Chat ব্যবহার করো।'}
-        </Text>
-        <View style={[styles.rule, { backgroundColor: colors.border }]} />
-        <Text style={[styles.label, { color: colors.foreground }]}>Assistant personality</Text>
-        <TextInput
-          value={personalityDraft}
-          onChangeText={setPersonalityDraft}
-          placeholder="কেমনভাবে উত্তর দেবে?"
-          placeholderTextColor={colors.mutedForeground}
-          multiline
-          maxLength={1000}
-          style={[styles.personalityInput, { color: colors.foreground, borderColor: colors.input }]}
-          accessibilityLabel="Assistant-এর ব্যক্তিত্ব"
-        />
-        <Pressable
-          onPress={() => {
-            updateSettings({ personality: personalityDraft.trim() || 'Warm, clear, and practical.' });
-            Alert.alert('সংরক্ষিত', 'আপনার assistant personality এই ফোনে সংরক্ষণ করা হয়েছে।');
-          }}
-          style={[styles.secondaryButton, { backgroundColor: colors.secondary }]}
-        >
-          <Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>ব্যক্তিত্ব সংরক্ষণ</Text>
-        </Pressable>
-      </View>
-
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="refresh-cw" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Auto-Improve</Text>
-        </View>
-        <SettingSwitch
-          colors={colors}
-          title="পরামর্শ দেখান"
-          subtitle="শুধু বর্তমান বার্তার ভিত্তিতে পরামর্শ দেবে। আপনার অনুমতি ছাড়া personality বদলাবে না।"
-          value={settings.autoImprove}
-          onValueChange={(value) => updateSettings({ autoImprove: value })}
-        />
-      </View>
-
-
-
-        </>
       ) : null}
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'developer' ? (
@@ -1092,34 +1027,17 @@ export default function SettingsScreen() {
       ) : null}
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'jarvis' ? (
-        <>
-      <View onLayout={recordSettingsSection('jarvis')} style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="aperture" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Jarvis Assistant & Quick Access</Text>
-        </View>
-        <Text style={[styles.body, { color: colors.mutedForeground }]}>
-          অন্য অ্যাপের উপর Badboy bubble দেখাবে। Bubble ট্যাপ করলে Chat খুলবে; long-press করলে অনুমোদিত Screen Awareness service থেকে দৃশ্যমান লেখা সংগ্রহ করে Chat draft-এ দেবে। কিছুই স্বয়ংক্রিয়ভাবে পাঠানো হবে না।
-        </Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-          <Pressable accessibilityRole="button" onPress={() => { void handleStartBubble(); }} style={[styles.secondaryButton, { backgroundColor: colors.secondary, flexGrow: 1 }]}>
-            <Feather name="circle" size={14} color={colors.secondaryForeground} /><Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>Start Bubble</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => { void handleStopBubble(); }} style={[styles.secondaryButton, { backgroundColor: colors.secondary, flexGrow: 1 }]}>
-            <Feather name="x-circle" size={14} color={colors.secondaryForeground} /><Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>Stop Bubble</Text>
-          </Pressable>
-        </View>
-        <View style={[styles.rule, { backgroundColor: colors.border }]} />
-        <Text style={[styles.label, { color: colors.foreground }]}>Screen Awareness · {screenAwarenessEnabled ? 'Enabled' : 'Not enabled'}</Text>
-        <Text style={[styles.smallNote, { color: colors.mutedForeground }]}>এই permission শুধু দৃশ্যমান UI text পড়তে ব্যবহৃত হয়। Password ও editable field বাদ দেওয়া হয়; email/phone pattern mask হয়। কোনো click, typing বা background recording নেই। Android Accessibility settings-এ গিয়ে “Badboy Screen Reader” নিজে enable করতে হবে।</Text>
-        <Pressable accessibilityRole="button" onPress={() => { void handleConfigureScreenAwareness(); }} style={[styles.secondaryButton, { backgroundColor: colors.secondary, marginTop: 8 }]}>
-          <Feather name="eye" size={14} color={colors.secondaryForeground} /><Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>Configure Screen Awareness</Text>
-        </Pressable>
-        <Text style={[styles.smallNote, { color: colors.mutedForeground }]}>Floating bubble: {settings.floatingAssistantEnabled ? 'On' : 'Off'}. পরিচিত sensitive pattern best-effort redacted হয়, সবকিছু ধরা নিশ্চিত নয়—Send করার আগে draft নিজে যাচাই করবে।</Text>
-      </View>
-
-
-        </>
+        <SettingsJarvisSection
+          colors={colors}
+          styles={styles}
+          sectionCard={sectionCard}
+          settings={settings}
+          screenAwarenessEnabled={screenAwarenessEnabled}
+          recordSettingsSection={recordSettingsSection}
+          onStartBubble={() => { void handleStartBubble(); }}
+          onStopBubble={() => { void handleStopBubble(); }}
+          onConfigureScreenAwareness={() => { void handleConfigureScreenAwareness(); }}
+        />
       ) : null}
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'voice' ? (
@@ -1152,134 +1070,38 @@ export default function SettingsScreen() {
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'management' ? (
         <>
-      <Text onLayout={recordSettingsSection('management')} style={[styles.eyebrow, { color: colors.primary }]}>APP MANAGEMENT</Text>
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="layers" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Future Development Roadmap</Text>
-        </View>
-        <Text style={[styles.body, { color: colors.mutedForeground, marginBottom: 10 }]}>
-          এগুলো ভবিষ্যৎ উন্নয়নের জন্য তোমার পছন্দ সংরক্ষণ করবে। সংশ্লিষ্ট ফিচার তৈরি ও সংযুক্ত না হওয়া পর্যন্ত সুইচ অন করলেই ফিচার চালু হবে না।
-        </Text>
-        {([
-          ['webDevelopment', 'Web Development', 'ওয়েব অ্যাপ, API ও Cloudflare উন্নয়ন'],
-          ['appDevelopment', 'App Development', 'Android / iOS অ্যাপ ও APK workflow'],
-          ['selfDevelopment', 'Self Development', 'Badboy-এর নিজের সক্ষমতা উন্নয়ন'],
-          ['autonomousAgent', 'Autonomous Task Manager', 'অনুমোদিত কাজ পরিকল্পনা ও ধাপে ধাপে সম্পাদন'],
-          ['projectBrain', 'Project Brain', 'প্রজেক্ট ফাইল, আর্কিটেকচার ও সিদ্ধান্তের জ্ঞানভান্ডার'],
-          ['autoQA', 'Auto QA & Testing', 'স্বয়ংক্রিয় পরীক্ষা, bug detection ও validation'],
-          ['pluginMarketplace', 'Plugin Marketplace', 'নতুন টুল ও external app সংযোগ'],
-          ['providerManager', 'AI Provider Manager', 'একাধিক AI provider, model ও fallback নিয়ন্ত্রণ'],
-          ['automationHub', 'Automation Hub', 'রিমাইন্ডার, সময়সূচি ও recurring workflow'],
-          ['releaseRecovery', 'Release & Recovery', 'Preview, release, rollback ও recovery workflow'],
-          ['integrations', 'App Integrations', 'Telegram এবং ভবিষ্যতের app integrations'],
-          ['localMemoryControls', 'Advanced Memory', 'মেমোরি review, edit, export ও delete controls'],
-        ] as const).map(([key, title, subtitle]) => (
-          <SettingSwitch
-            key={key}
+          <SettingsManagementSection
             colors={colors}
-            title={title}
-            subtitle={subtitle}
-            value={settings.roadmap[key]}
-            onValueChange={(value) => updateSettings({ roadmap: { ...settings.roadmap, [key]: value } })}
+            styles={styles}
+            sectionCard={sectionCard}
+            settings={settings}
+            updateSettings={updateSettings}
+            recordSettingsSection={recordSettingsSection}
+            roadmapItems={ROADMAP_ITEMS}
+            openExternalLink={(url) => { void openExternalLink(url); }}
           />
-        ))}
-      </View>
-
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="send" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Telegram bot</Text>
-        </View>
-        <Text style={[styles.body, { color: colors.mutedForeground }]}>
-          নিজের bot token দিন। Token এই ফোনের Secure Storage-এ থাকবে। এটি bot-এর DM সমর্থন করে—ব্যক্তিগত Telegram chat পড়ে না।
-        </Text>
-        {telegramConnected ? (
-          <>
-            <View style={[styles.connectedPill, { backgroundColor: colors.secondary }]}>
-              <View style={[styles.dot, { backgroundColor: colors.primary }]} />
-              <Text style={{ color: colors.secondaryForeground, fontSize: 13, fontWeight: '600' }}>
-                সংযুক্ত {botUsername ? `· @${botUsername}` : '· এই ডিভাইসে'}
-              </Text>
-            </View>
-            <Pressable
-              onPress={() => void refreshTelegram()}
-              disabled={telegramBusy}
-              style={[styles.secondaryButton, { backgroundColor: colors.secondary, marginTop: 12 }]}
-            >
-              {telegramBusy ? <ActivityIndicator size="small" color={colors.secondaryForeground} /> : <Feather name="inbox" size={16} color={colors.secondaryForeground} />}
-              <Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>Inbox দেখুন</Text>
-            </Pressable>
-            <Text style={[styles.smallNote, { color: colors.mutedForeground }]}>
-              প্রথমে bot-এ /start পাঠিয়ে Inbox দেখুন। একটি private chat-কে একবার Owner হিসেবে bind করুন। অনুমোদিত command: /badboy ask ... অথবা /badboy youtube ...। অন্য command কোনো কাজ চালাবে না।
-            </Text>
-            {telegramOwnerChatId ? <Text style={[styles.smallNote, { color: colors.primary }]}>Owner chat bound: {telegramOwnerChatId}</Text> : null}
-            {telegramItems.map((item) => {
-              const command = parseTelegramOwnerCommand(item.text);
-              const isBoundOwner = telegramOwnerChatId === item.chatId;
-              return (
-                <View key={item.id} style={[styles.telegramItem, { borderColor: colors.border }]}>
-                  <Text style={[styles.messageSender, { color: colors.foreground }]}>{item.sender}</Text>
-                  <Text style={[styles.body, { color: colors.mutedForeground }]}>{item.text}</Text>
-                  {!telegramOwnerChatId ? (
-                    <Pressable onPress={() => handleBindTelegramOwnerChat(item)} disabled={telegramBusy} style={[styles.secondaryButton, { backgroundColor: colors.secondary, marginTop: 8 }]}>
-                      <Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>এই private chat-কে Owner bind করুন</Text>
-                    </Pressable>
-                  ) : isBoundOwner && command ? (
-                    <Pressable onPress={() => handleApproveTelegramCommand(item)} disabled={telegramBusy} style={[styles.primaryButton, { backgroundColor: colors.primary, marginTop: 8 }]}>
-                      <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>Request review ও approve করুন</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              );
-            })}
-            <TextInput
-              value={telegramMessage}
-              onChangeText={setTelegramMessage}
-              placeholder="Bot-এ বার্তা লিখুন"
-              placeholderTextColor={colors.mutedForeground}
-              maxLength={4000}
-              style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input }]}
-            />
-            <Pressable
-              onPress={sendTelegram}
-              disabled={!telegramMessage.trim() || telegramBusy}
-              style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !telegramMessage.trim() || telegramBusy ? 0.5 : 1 }]}
-            >
-              <Feather name="send" size={15} color={colors.primaryForeground} />
-              <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>অনুমতি দিয়ে পাঠান</Text>
-            </Pressable>
-            <Pressable onPress={disconnectBot} style={styles.textButton}>
-              <Text style={{ color: colors.destructive, fontWeight: '600' }}>Bot বিচ্ছিন্ন করুন</Text>
-            </Pressable>
-          </>
-        ) : (
-          <>
-            <TextInput
-              value={botTokenDraft}
-              onChangeText={setBotTokenDraft}
-              placeholder="Bot token"
-              placeholderTextColor={colors.mutedForeground}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input }]}
-              accessibilityLabel="Telegram bot token"
-            />
-            <Pressable
-              onPress={connectBot}
-              disabled={!botTokenDraft.trim() || telegramBusy}
-              style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !botTokenDraft.trim() || telegramBusy ? 0.5 : 1 }]}
-            >
-              {telegramBusy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="link" size={15} color={colors.primaryForeground} />}
-              <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>Bot সংযোগ করুন</Text>
-            </Pressable>
-          </>
-        )}
-        {telegramError ? <Text style={[styles.errorText, { color: colors.destructive }]}>{telegramError}</Text> : null}
-      </View>
-
-
+          <SettingsTelegramSection
+            colors={colors}
+            styles={styles}
+            sectionCard={sectionCard}
+            telegramConnected={telegramConnected}
+            telegramBusy={telegramBusy}
+            telegramError={telegramError}
+            telegramOwnerChatId={telegramOwnerChatId}
+            telegramItems={telegramItems}
+            telegramMessage={telegramMessage}
+            botUsername={botUsername}
+            botTokenDraft={botTokenDraft}
+            onRefresh={() => { void refreshTelegram(); }}
+            onConnect={connectBot}
+            onDisconnect={disconnectBot}
+            onSend={sendTelegram}
+            onChangeBotToken={setBotTokenDraft}
+            onChangeMessage={setTelegramMessage}
+            onBindOwner={handleBindTelegramOwnerChat}
+            onApproveCommand={handleApproveTelegramCommand}
+            parseCommand={parseTelegramOwnerCommand}
+          />
         </>
       ) : null}
 
