@@ -1,9 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
-const saveMemory = jest.fn(async () => {});
-const updateMemory = jest.fn(async () => {});
-const deleteMemory = jest.fn(async () => {});
+const mockSaveMemory = jest.fn(async () => {});
+const mockUpdateMemory = jest.fn(async () => {});
+const mockDeleteMemory = jest.fn(async () => {});
 const mockAlert = jest.fn();
 
 jest.mock('react-native', () => {
@@ -23,7 +23,7 @@ jest.mock('@/hooks/useColors', () => ({
 
 let mockMemories: Array<{ id: string; title: string; content: string; createdAt: string }> = [];
 jest.mock('@/context/AssistantContext', () => ({
-  useAssistant: () => ({ memories: mockMemories, saveMemory, updateMemory, deleteMemory, storageError: null }),
+  useAssistant: () => ({ memories: mockMemories, saveMemory: mockSaveMemory, updateMemory: mockUpdateMemory, deleteMemory: mockDeleteMemory, storageError: null }),
 }));
 
 import MemoryScreen from '@/app/(tabs)/memory';
@@ -34,22 +34,22 @@ describe('MemoryScreen', () => {
     jest.clearAllMocks();
   });
 
-  it('renders the private-memory empty state and editor', () => {
-    render(<MemoryScreen />);
+  it('renders the private-memory empty state and editor', async () => {
+    const view = await render(<MemoryScreen />);
 
-    expect(screen.getByText('Private Memory')).toBeOnTheScreen();
-    expect(screen.getByLabelText('মেমোরির শিরোনাম')).toBeOnTheScreen();
-    expect(screen.getByText('এখনো কোনো প্রাইভেট মেমোরি সংরক্ষিত হয়নি।')).toBeOnTheScreen();
+    expect(view.getByText('Private Memory')).toBeOnTheScreen();
+    expect(view.getByLabelText('মেমোরির শিরোনাম')).toBeOnTheScreen();
+    expect(view.getByText('এখনো কোনো প্রাইভেট মেমোরি সংরক্ষিত হয়নি।')).toBeOnTheScreen();
   });
 
-  it('renders searchable notes and starts editing from the note card', () => {
+  it('renders searchable notes and starts editing from the note card', async () => {
     mockMemories = [{ id: 'note-1', title: 'কাজের নোট', content: 'আগামীকাল কাজ শেষ করব', createdAt: '2026-01-01T00:00:00.000Z' }];
-    render(<MemoryScreen />);
+    const view = await render(<MemoryScreen />);
 
-    expect(screen.getByText('কাজের নোট')).toBeOnTheScreen();
-    expect(screen.getByLabelText('মেমোরি নোট খুঁজুন')).toBeOnTheScreen();
-    fireEvent.press(screen.getByLabelText('কাজের নোট নোট সম্পাদনা করুন'));
-    expect(screen.getByText('মেমোরি নোট সম্পাদনা')).toBeOnTheScreen();
-    expect(screen.getByDisplayValue('কাজের নোট')).toBeOnTheScreen();
+    expect(view.getByText('কাজের নোট')).toBeOnTheScreen();
+    expect(view.getByLabelText('মেমোরি নোট খুঁজুন')).toBeOnTheScreen();
+    fireEvent.press(view.getByLabelText('কাজের নোট নোট সম্পাদনা করুন'));
+    expect(view.getByText('মেমোরি নোট সম্পাদনা')).toBeOnTheScreen();
+    expect(view.getByDisplayValue('কাজের নোট')).toBeOnTheScreen();
   });
 });

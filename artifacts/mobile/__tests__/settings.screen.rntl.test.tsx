@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
 import { DEFAULT_SETTINGS } from '@/lib/assistant/types';
@@ -71,20 +71,20 @@ import SettingsScreen from '@/app/(tabs)/settings';
 describe('SettingsScreen', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('renders the category home and filters categories', () => {
-    render(<SettingsScreen />);
-    expect(screen.getByText('Settings')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Search settings')).toBeOnTheScreen();
+  it('renders the category home and filters categories', async () => {
+    const view = await render(<SettingsScreen />);
+    expect(view.getByText('Settings')).toBeOnTheScreen();
+    expect(view.getByLabelText('Search settings')).toBeOnTheScreen();
 
-    fireEvent.changeText(screen.getByLabelText('Search settings'), 'voice');
-    expect(screen.getByLabelText('Go to Voice settings')).toBeOnTheScreen();
-    expect(screen.queryByLabelText('Go to Account settings')).not.toBeOnTheScreen();
+    fireEvent.changeText(view.getByLabelText('Search settings'), 'voice');
+    expect(view.getByLabelText('Go to Voice settings')).toBeOnTheScreen();
+    expect(view.queryByLabelText('Go to Account settings')).not.toBeOnTheScreen();
   });
 
-  it('opens a settings category and keeps its controls interactive', () => {
-    render(<SettingsScreen />);
-    fireEvent.press(screen.getByLabelText('Go to Voice settings'));
-    expect(screen.getByText('Voice Control Center')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Back to Settings categories')).toBeOnTheScreen();
+  it('opens a settings category and keeps its controls interactive', async () => {
+    const view = await render(<SettingsScreen />);
+    fireEvent.press(view.getByLabelText('Go to Voice settings'));
+    expect(view.getByText('Voice Control Center')).toBeOnTheScreen();
+    expect(view.getByLabelText('Back to Settings categories')).toBeOnTheScreen();
   });
 });
