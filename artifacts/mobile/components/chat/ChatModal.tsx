@@ -84,12 +84,11 @@ export function ChatModal({
           ? 'আরও অপশন'
           : 'চ্যাট হিস্টোরি';
 
-  const visibleMessages = messages.filter(
-    (item) =>
-      mode !== 'search' ||
-      !search.trim() ||
-      item.content.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
-  );
+  const visibleMessages = messages.filter((item) => {
+    if (mode !== 'search' || !search.trim()) return true;
+    const content = typeof item.content === 'string' ? item.content : '';
+    return content.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
+  });
 
   return (
     <Modal visible={mode !== null} transparent animationType="slide" onRequestClose={onClose}>
@@ -219,7 +218,7 @@ export function ChatModal({
                     {item.role === 'user' ? 'আপনি' : 'Badboy AI'}
                   </Text>
                   <Text selectable style={{ color: colors.foreground, fontSize: 14, lineHeight: 21 }}>
-                    {item.content || 'বার্তা খালি'}
+                    {typeof item.content === 'string' && item.content ? item.content : 'বার্তা খালি'}
                   </Text>
                   <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 5 }}>
                     {new Date(item.createdAt).toLocaleString()}

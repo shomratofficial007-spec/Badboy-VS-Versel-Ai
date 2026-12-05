@@ -109,4 +109,29 @@ describe('ChatModal', () => {
     await fireEvent.press(screen.getByLabelText('বন্ধ করুন'));
     expect(baseProps.onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('fails closed on malformed content while searching', async () => {
+    const malformedMessages = [
+      { ...messages[0], id: '3', content: null as unknown as string },
+      { ...messages[1], id: '4', content: { broken: true } as unknown as string },
+    ];
+
+    await render(
+      <ChatModal {...baseProps} mode="search" search="কিছু" messages={malformedMessages} />,
+    );
+
+    expect(screen.getByText('কোনো মিল পাওয়া যায়নি।')).toBeOnTheScreen();
+  });
+
+  it('renders the empty label for non-string history content', async () => {
+    await render(
+      <ChatModal
+        {...baseProps}
+        mode="history"
+        messages={[{ ...messages[0], content: { broken: true } as unknown as string }]}
+      />,
+    );
+
+    expect(screen.getByText('বার্তা খালি')).toBeOnTheScreen();
+  });
 });
