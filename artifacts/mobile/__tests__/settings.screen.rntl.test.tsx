@@ -76,14 +76,14 @@ describe('SettingsScreen', () => {
     expect(view.getByText('Settings')).toBeOnTheScreen();
     expect(view.getByLabelText('Search settings')).toBeOnTheScreen();
 
-    fireEvent.changeText(view.getByLabelText('Search settings'), 'voice');
+    await fireEvent.changeText(view.getByLabelText('Search settings'), 'voice');
     expect(view.getByLabelText('Go to Voice settings')).toBeOnTheScreen();
     expect(view.queryByLabelText('Go to Account settings')).not.toBeOnTheScreen();
   });
 
   it('opens a settings category and keeps its controls interactive', async () => {
     const view = await render(<SettingsScreen />);
-    fireEvent.press(view.getByLabelText('Go to Voice settings'));
+    await fireEvent.press(view.getByLabelText('Go to Voice settings'));
     expect(view.getByText('Voice Control Center')).toBeOnTheScreen();
     expect(view.getByLabelText('Back to Settings categories')).toBeOnTheScreen();
   });

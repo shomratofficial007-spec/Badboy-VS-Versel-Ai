@@ -1,15 +1,11 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
+import { Alert, Platform } from 'react-native';
 
 const mockSaveMemory = jest.fn(async () => {});
 const mockUpdateMemory = jest.fn(async () => {});
 const mockDeleteMemory = jest.fn(async () => {});
-const mockAlert = jest.fn();
 
-jest.mock('react-native', () => {
-  const actual = jest.requireActual('react-native');
-  return { ...actual, Platform: { OS: 'web' }, Alert: { alert: mockAlert } };
-});
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -32,6 +28,8 @@ describe('MemoryScreen', () => {
   beforeEach(() => {
     mockMemories = [];
     jest.clearAllMocks();
+    jest.spyOn(Alert, 'alert').mockImplementation(jest.fn());
+    (Platform as { OS: string }).OS = 'web';
   });
 
   it('renders the private-memory empty state and editor', async () => {
@@ -48,7 +46,7 @@ describe('MemoryScreen', () => {
 
     expect(view.getByText('কাজের নোট')).toBeOnTheScreen();
     expect(view.getByLabelText('মেমোরি নোট খুঁজুন')).toBeOnTheScreen();
-    fireEvent.press(view.getByLabelText('কাজের নোট নোট সম্পাদনা করুন'));
+    await fireEvent.press(view.getByLabelText('কাজের নোট নোট সম্পাদনা করুন'));
     expect(view.getByText('মেমোরি নোট সম্পাদনা')).toBeOnTheScreen();
     expect(view.getByDisplayValue('কাজের নোট')).toBeOnTheScreen();
   });
