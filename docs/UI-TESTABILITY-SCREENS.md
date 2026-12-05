@@ -2,8 +2,9 @@
 
 This branch continues the RNTL work from PR #166 (`draft/ui-testability-chat`) by
 extracting presentational pieces out of the largest tab screens. The goal is to
-keep behavior identical while making each piece independently renderable and
-testable without mounting a 2,000-line screen.
+keep behavior identical (apart from the two fixes listed below) while making
+each piece independently renderable and testable without mounting a 2,000-line
+screen.
 
 ## Extracted components
 
@@ -36,7 +37,7 @@ behavior stay unchanged.
 
 ## Tests
 
-The RNTL suite now has 34 suites and 124 tests. New component tests cover:
+The RNTL suite now has 34 suites and 127 tests. New component tests cover:
 
 - skill form input/tool toggles and the saved-skill list;
 - workflow builder validation, draft steps and the workflow list;
@@ -57,15 +58,23 @@ npm run typecheck
 npm run typecheck:test
 ```
 
-The UI coverage gate passes at 84.27% statements/lines, 80.23% branches and
+The UI coverage gate passes at 84.27% statements/lines, 80.53% branches and
 73.29% functions. The per-file floor is enforced for extracted component
 folders (all current files are above the floor); full tab screens stay covered
 by the aggregate floor and their screen-level RNTL suites.
 
+## Fixes found during extraction
+
+- The Advanced Memory roadmap switch is visible again after the roadmap block
+  moved into `SettingsManagementSection`, matching `main`; an extraction-only
+  filter had hidden it.
+- The workflow builder Add button now dims when a calendar step is missing its
+  start or end time, matching the existing disabled state.
+
 ## Notes
 
-- This branch is stacked on PR #166 while that PR is still open. Retarget it to
-  `main` after #166 merges.
+- This branch is rebased on PR #166 (`draft/ui-testability-chat`); after #166
+  merges to `main`, this PR will show only its own commits.
 - Maestro flows remain scaffolded; no emulator/device was available to execute
   them locally.
 - `settings.tsx` keeps the state, storage and navigation handlers; every
