@@ -1,0 +1,73 @@
+## Summary
+
+<!-- What changed and why? Keep this short. -->
+
+## Scope and preservation
+
+- [ ] One PR = one scope; unrelated phases, refactors, and fixes are not mixed.
+- [ ] I read `CONTRIBUTING.md` and followed the five Strict Rules.
+- [ ] Existing working features are preserved.
+- [ ] If this change can affect an existing feature, I informed the Owner of the
+      risks and received explicit permission before proceeding.
+- [ ] Any existing bug found while building this feature is fixed here without
+      introducing a regression.
+
+## Tests
+
+- [ ] Logic tests added/updated (`*.test.ts`, `node:test`).
+- [ ] RNTL tests added/updated (`__tests__/**/*.rntl.test.tsx`).
+- [ ] Regression test added for every bug fix.
+- [ ] Worker/API tests added/updated (if applicable).
+- [ ] D1 migration test added/updated (if applicable).
+- [ ] New components/screens added to `collectCoverageFrom` in
+      `artifacts/mobile/jest.config.js` (if applicable).
+- [ ] Loading, empty, error, permission, and offline states covered (if applicable).
+
+## Local verification
+
+- [ ] `pnpm --filter @workspace/mobile run test`
+- [ ] `pnpm --filter @workspace/mobile run test:ui:coverage`
+- [ ] `pnpm --filter @workspace/mobile run typecheck`
+- [ ] `pnpm --filter @workspace/mobile run typecheck:test`
+- [ ] `pnpm --filter @workspace/mobile run build`
+- [ ] `pnpm --filter @workspace/functions test` (if Worker/API changed)
+- [ ] `pnpm run typecheck` (if workspace/Worker changed)
+- [ ] `pnpm test:vitest` (if workspace/Worker changed)
+
+## CI
+
+- [ ] Every required CI check passed.
+- [ ] No pending, queued, cancelled, or skipped check is counted as a pass.
+- [ ] Flaky checks were rerun and the real result is reported.
+
+## Device and runtime
+
+- [ ] Android device/emulator QA completed for device-facing changes.
+- [ ] Owner Login, Chat, Voice, Bengali transcription, Jarvis, background audio,
+      and Secure Storage verified when affected.
+- [ ] Maestro/manual flow and tested Android version/device are listed below.
+
+Tested device/Android version:
+
+## Security and dependencies
+
+- [ ] No secret, token, personal data, or production credential is included.
+- [ ] No new dependency without review.
+- [ ] Dependency Review, License Compliance, and SBOM pass (if dependencies changed).
+- [ ] No security control was weakened to make a test pass.
+
+## Owner report
+
+- [ ] Owner-facing summary is in Bangla and concise.
+- [ ] A copyable prompt is included when the next action or approval is needed.
+- [ ] Readiness is stated as Ready/Not ready with a truthful completion percentage.
+- [ ] Files changed, tests run, typecheck/build, CI, and remaining issues are reported separately.
+
+## Merge gate
+
+- [ ] All required CI checks are green.
+- [ ] Conflicts are resolved and review comments are addressed.
+- [ ] Regression tests pass and architecture rules remain intact.
+- [ ] **Owner has given explicit merge approval.**
+
+> Do not merge automatically. Ask the Owner before merging.

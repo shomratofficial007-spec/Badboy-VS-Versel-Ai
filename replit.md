@@ -1,6 +1,18 @@
 BADBOY AI — FINAL DEVELOPMENT & ARCHITECTURE RULES
 
-You must strictly follow these rules for all development, debugging, auditing, testing, and maintenance tasks in the Badboy AI repository. This document is the single authoritative rulebook for the Badboy AI project; if another project document conflicts with it, follow this document as the Owner's binding instruction.
+You must strictly follow these rules for all development, debugging, auditing, testing, and maintenance tasks in the Badboy AI repository. This rulebook is the single authoritative rulebook for the Badboy AI project; if another project document conflicts with it, follow this rulebook as the Owner's binding instruction.
+
+**Canonical source:** `CONTRIBUTING.md` is the canonical master. `AGENTS.md`, `CLAUDE.md`, and `replit.md` are synchronized mirrors. If a mirror conflicts with `CONTRIBUTING.md`, `CONTRIBUTING.md` wins.
+
+## Strict Rules for Existing Feature Preservation & Development (Owner Mandate)
+
+These five rules are mandatory for every change. They apply in addition to the sections below.
+
+1. **Never Break Existing Features.** When adding new features, previously working features must not be broken. If a change risks affecting any existing feature, inform the Owner of the details and risks and obtain explicit permission before proceeding.
+2. **Fix Existing Issues.** If an issue is discovered in an existing feature while developing a new feature, it must be addressed and fixed. Both the new feature and the fix for the existing issue must be integrated together without introducing regressions.
+3. **Real & Verified Code Only.** Use only real, up-to-date, actively maintained, and compatible code. Never use fake code, placeholders, or unverified code in production paths. Run all relevant tests and verify passing results before committing. Never report false success or misleading/fraudulent status updates. Whenever information or permission from the Owner is needed, explain the details clearly and ask before acting.
+4. **Android Compatibility.** Develop every feature so it works reliably across Android versions, device brands, models, and screen sizes. Do not introduce device-specific or Android-version-specific regressions, and ensure broad Android compatibility across supported targets.
+5. **Single Source of Project Rules.** This rulebook is the primary rulebook for the Badboy AI project. Follow all of its rules consistently. Even if another project document conflicts with this rulebook, follow this rulebook as the Owner's authoritative rule and permission reference.
 
 1. Architecture & Compatibility
 
@@ -59,6 +71,14 @@ Explicit Owner authorization is strictly required before:
 - Merging any pull request (PR).
 - Making any change that risks breaking an existing working feature (inform the Owner of details and risks first).
 
+A PR may be merged only when:
+
+- every required CI check has completed successfully; pending, queued, cancelled, or skipped checks are not passes;
+- merge conflicts are resolved and review comments are addressed;
+- regression tests for affected existing features pass;
+- architecture rules remain intact;
+- the Owner has given explicit merge approval. Ask the Owner before merging; never merge automatically.
+
 Always work on a dedicated branch; never commit directly to main.
 
 Whenever Owner information or permission is needed, explain the details clearly and ask before acting. Local development, code edits, local testing, dedicated-branch work, draft PR creation, and non-production validation are permitted.
@@ -106,6 +126,7 @@ Always:
 - Report each issue separately.
 - Distinguish clearly between "Code implemented", "Local tests passed", "CI passed", and "Production behavior verified". Never treat one status as proof of another.
 - Use "Ready" or "Not ready" for readiness status, along with a truthful completion percentage.
+- Owner-facing summaries must be written in Bangla, kept concise, and include a copyable prompt block when the next action or approval is needed. File paths, commands, and CI check names may remain in English.
 - Never fabricate progress, test results, CI status, or successful deployments, or report false/misleading/fraudulent status updates. Never claim completion without supporting evidence.
 - When Owner information or permission is needed, explain the details clearly and ask before acting. Never merge any PR without explicit Owner authorization.
 
