@@ -1,9 +1,12 @@
-import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useAssistant } from "@/context/AssistantContext";
 import { useColors } from "@/hooks/useColors";
+import { IntegrationStatusCard } from "@/components/workflows/IntegrationStatusCard";
+import { ReadOnlyIntegrationCard } from "@/components/workflows/ReadOnlyIntegrationCard";
+import { WorkflowBuilderCard } from "@/components/workflows/WorkflowBuilderCard";
+import { WorkflowList } from "@/components/workflows/WorkflowList";
 import { getCalendarEvents, getDiscordMessages, getHomeAssistantStates, getIntegrationStatus, getSlackMessages, searchWebResearch, streamReply, type AssistantIntegrationStatus, type CalendarEvent, type DiscordMessage, type HomeAssistantState, type SlackMessage } from "@/lib/assistant/api";
 import { executePersonalWorkflow, type WorkflowAdapters } from "@/lib/assistant/workflowEngine";
 import { workflowNeedsOwnerApproval, type PersonalWorkflow, type WorkflowAction, type WorkflowStep } from "@/lib/assistant/workflowBuilder";
@@ -245,219 +248,128 @@ export default function WorkflowsScreen() {
       <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
         আপনার নিজের ছোট workflow তৈরি করুন। এখন manual trigger চালু; scheduled workflow ও background execution আলাদা runtime verification না হওয়া পর্যন্ত বন্ধ।
       </Text>
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Integration Status</Text>
-        {integrationStatus ? (
-          <>
-            {([
-              ["Web Research", integrationStatus.research.configured ? "Configured" : "Not configured", integrationStatus.research.configured],
-              ["Home Assistant", integrationStatus.homeAssistant.configured ? "Configured" : "Not configured", integrationStatus.homeAssistant.configured],
-              ["Slack", integrationStatus.slack.configured ? "Configured" : "Not configured", integrationStatus.slack.configured],
-              ["Discord", integrationStatus.discord.configured ? "Configured" : "Not configured", integrationStatus.discord.configured],
-              ["Google Calendar", integrationStatus.googleCalendar.configured ? "Configured" : "Not configured", integrationStatus.googleCalendar.configured],
-              ["Telegram (mobile)", "Managed on device", true],
-              ["Offline AI", offlineCapability.mode === "cached_assistance" ? "Cached assistance only" : "Unavailable", false],
-            ] as const).map(([label, status, ready]) => (
-              <View key={label} style={styles.statusRow}>
-                <Text style={[styles.meta, { color: colors.foreground }]}>{label}</Text>
-                <Text style={[styles.meta, { color: ready ? colors.primary : colors.mutedForeground }]}>{status}</Text>
-              </View>
-            ))}
-            <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-              Provider secrets stay server-side. Smart-home and Slack actions are read-only until secure owner approval is enabled.
-            </Text>
-          </>
-        ) : (
-          <Text style={[styles.meta, { color: colors.mutedForeground }]}>Provider readiness is loading or the backend is unavailable.</Text>
-        )}
-      </View>
+      <IntegrationStatusCard
+        colors={colors}
+        integrationStatus={integrationStatus}
+        offlineCapability={offlineCapability}
+      />
 
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Home Assistant devices (read-only)</Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => { void loadHomeAssistantStates(); }}
-          disabled={homeAssistantBusy || !integrationStatus?.homeAssistant.configured}
-          style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: homeAssistantBusy || !integrationStatus?.homeAssistant.configured ? 0.5 : 1 }]}
-        >
-          <Feather name="home" size={16} color={colors.primaryForeground} />
-          <Text style={{ color: colors.primaryForeground, fontWeight: "700" }}>{homeAssistantBusy ? "Loading…" : "Load device states"}</Text>
-        </Pressable>
-        {homeAssistantStates.map((entity) => (
-          <View key={entity.entityId} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-            <Text style={[styles.meta, { color: colors.primary }]}>{entity.friendlyName || entity.entityId}</Text>
-            <Text style={[styles.meta, { color: colors.foreground }]}>{entity.entityId} · {entity.state}</Text>
-          </View>
-        ))}
-        <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-          Read-only device state. Configure HOME_ASSISTANT_URL and HOME_ASSISTANT_TOKEN as Worker secrets. Device control remains disabled until owner approval is implemented and tested.
-        </Text>
-      </View>
+      <ReadOnlyIntegrationCard
+        colors={colors}
+        title="Home Assistant devices (read-only)"
+        icon="home"
+        buttonLabel="Load device states"
+        busyLabel="Loading…"
+        busy={homeAssistantBusy}
+        disabled={homeAssistantBusy || !integrationStatus?.homeAssistant.configured}
+        onLoad={() => { void loadHomeAssistantStates(); }}
+        rows={homeAssistantStates.map((entity) => ({
+          key: entity.entityId,
+          title: entity.friendlyName || entity.entityId,
+          body: `${entity.entityId} · ${entity.state}`,
+        }))}
+        note="Read-only device state. Configure HOME_ASSISTANT_URL and HOME_ASSISTANT_TOKEN as Worker secrets. Device control remains disabled until owner approval is implemented and tested."
+      />
 
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Slack channel history (read-only)</Text>
-        <TextInput
-          value={slackChannel}
-          onChangeText={setSlackChannel}
-          maxLength={32}
-          autoCapitalize="characters"
-          placeholder="Slack channel ID (e.g. C123456)"
-          placeholderTextColor={colors.mutedForeground}
-          accessibilityLabel="Slack channel ID"
-          style={[styles.input, { color: colors.foreground, borderColor: colors.border }]}
-        />
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => { void loadSlackHistory(); }}
-          disabled={!/^[A-Z0-9]{6,32}$/.test(slackChannel.trim()) || slackBusy || !integrationStatus?.slack.configured}
-          style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !/^[A-Z0-9]{6,32}$/.test(slackChannel.trim()) || slackBusy || !integrationStatus?.slack.configured ? 0.5 : 1 }]}
-        >
-          <Feather name="message-square" size={16} color={colors.primaryForeground} />
-          <Text style={{ color: colors.primaryForeground, fontWeight: "700" }}>{slackBusy ? "Loading…" : "Load Slack messages"}</Text>
-        </Pressable>
-        {slackMessages.map((message, index) => (
-          <View key={`${message.timestamp}-${message.user}-${index}`} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-            <Text style={[styles.meta, { color: colors.primary }]}>{message.user} · {message.timestamp}</Text>
-            <Text style={[styles.meta, { color: colors.foreground }]}>{message.text || "(empty message)"}</Text>
-          </View>
-        ))}
-        <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-          Read-only history. Configure SLACK_BOT_TOKEN as a Worker secret and grant the bot channels:history or groups:history. Sending is disabled.
-        </Text>
-      </View>
+      <ReadOnlyIntegrationCard
+        colors={colors}
+        title="Slack channel history (read-only)"
+        icon="message-square"
+        buttonLabel="Load Slack messages"
+        busyLabel="Loading…"
+        busy={slackBusy}
+        disabled={!/^[A-Z0-9]{6,32}$/.test(slackChannel.trim()) || slackBusy || !integrationStatus?.slack.configured}
+        onLoad={() => { void loadSlackHistory(); }}
+        input={{
+          value: slackChannel,
+          onChangeText: setSlackChannel,
+          maxLength: 32,
+          autoCapitalize: "characters",
+          placeholder: "Slack channel ID (e.g. C123456)",
+          accessibilityLabel: "Slack channel ID",
+        }}
+        rows={slackMessages.map((message, index) => ({
+          key: `${message.timestamp}-${message.user}-${index}`,
+          title: `${message.user} · ${message.timestamp}`,
+          body: message.text || "(empty message)",
+        }))}
+        note="Read-only history. Configure SLACK_BOT_TOKEN as a Worker secret and grant the bot channels:history or groups:history. Sending is disabled."
+      />
 
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Google Calendar (read-only)</Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => { void loadCalendarEvents(); }}
-          disabled={calendarBusy || !integrationStatus?.googleCalendar.configured}
-          style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: calendarBusy || !integrationStatus?.googleCalendar.configured ? 0.5 : 1 }]}
-        >
-          <Feather name="calendar" size={16} color={colors.primaryForeground} />
-          <Text style={{ color: colors.primaryForeground, fontWeight: "700" }}>{calendarBusy ? "Loading…" : "Load upcoming events"}</Text>
-        </Pressable>
-        {calendarEvents.map((event) => (
-          <View key={event.id} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-            <Text style={[styles.meta, { color: colors.primary }]}>{event.summary}</Text>
-            <Text style={[styles.meta, { color: colors.foreground }]}>{event.start || "Date unavailable"}{event.location ? ` · ${event.location}` : ""}</Text>
-          </View>
-        ))}
-        <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-          Configure GOOGLE_CALENDAR_ACCESS_TOKEN as a Worker secret with read-only calendar scope. Event creation and modification remain disabled.
-        </Text>
-      </View>
+      <ReadOnlyIntegrationCard
+        colors={colors}
+        title="Google Calendar (read-only)"
+        icon="calendar"
+        buttonLabel="Load upcoming events"
+        busyLabel="Loading…"
+        busy={calendarBusy}
+        disabled={calendarBusy || !integrationStatus?.googleCalendar.configured}
+        onLoad={() => { void loadCalendarEvents(); }}
+        rows={calendarEvents.map((event) => ({
+          key: event.id,
+          title: event.summary,
+          body: `${event.start || "Date unavailable"}${event.location ? ` · ${event.location}` : ""}`,
+        }))}
+        note="Configure GOOGLE_CALENDAR_ACCESS_TOKEN as a Worker secret with read-only calendar scope. Event creation and modification remain disabled."
+      />
 
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Discord channel history (read-only)</Text>
-        <TextInput
-          value={discordChannel}
-          onChangeText={setDiscordChannel}
-          maxLength={20}
-          keyboardType="number-pad"
-          placeholder="Discord channel ID"
-          placeholderTextColor={colors.mutedForeground}
-          accessibilityLabel="Discord channel ID"
-          style={[styles.input, { color: colors.foreground, borderColor: colors.border }]}
-        />
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => { void loadDiscordHistory(); }}
-          disabled={!/^\d{17,20}$/.test(discordChannel.trim()) || discordBusy}
-          style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !/^\d{17,20}$/.test(discordChannel.trim()) || discordBusy ? 0.5 : 1 }]}
-        >
-          <Feather name="message-circle" size={16} color={colors.primaryForeground} />
-          <Text style={{ color: colors.primaryForeground, fontWeight: "700" }}>{discordBusy ? "Loading…" : "Load Discord messages"}</Text>
-        </Pressable>
-        {discordMessages.map((message) => (
-          <View key={message.id} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-            <Text style={[styles.meta, { color: colors.primary }]}>{message.author} · {new Date(message.timestamp).toLocaleString()}</Text>
-            <Text style={[styles.meta, { color: colors.foreground }]}>{message.content || "(empty message)"}</Text>
-          </View>
-        ))}
-        <Text style={[styles.meta, { color: colors.mutedForeground }]}>
-          Read-only access. Configure DISCORD_BOT_TOKEN as a Worker secret and grant the bot View Channel and Read Message History permissions. Sending is disabled.
-        </Text>
-      </View>
+      <ReadOnlyIntegrationCard
+        colors={colors}
+        title="Discord channel history (read-only)"
+        icon="message-circle"
+        buttonLabel="Load Discord messages"
+        busyLabel="Loading…"
+        busy={discordBusy}
+        disabled={!/^\d{17,20}$/.test(discordChannel.trim()) || discordBusy}
+        onLoad={() => { void loadDiscordHistory(); }}
+        input={{
+          value: discordChannel,
+          onChangeText: setDiscordChannel,
+          maxLength: 20,
+          keyboardType: "number-pad",
+          placeholder: "Discord channel ID",
+          accessibilityLabel: "Discord channel ID",
+        }}
+        rows={discordMessages.map((message) => ({
+          key: message.id,
+          title: `${message.author} · ${new Date(message.timestamp).toLocaleString()}`,
+          body: message.content || "(empty message)",
+        }))}
+        note="Read-only access. Configure DISCORD_BOT_TOKEN as a Worker secret and grant the bot View Channel and Read Message History permissions. Sending is disabled."
+      />
 
-      <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Personal Workflow Builder</Text>
-        <TextInput value={name} onChangeText={setName} maxLength={80} placeholder="Workflow-এর নাম" placeholderTextColor={colors.mutedForeground} accessibilityLabel="Workflow name" style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} />
-        <Text style={[styles.meta, { color: colors.mutedForeground }]}>একটি workflow-তে সর্বোচ্চ ৮টি step যোগ করুন। এখন manual run সমর্থিত।</Text>
-        <View style={styles.actionWrap}>
-          {([
-            ["research.search", "Web research"],
-            ["assistant.ask", "Ask AI"],
-            ["reminder.create", "Reminder"],
-            ["calendar.create", "Calendar draft"],
-            ["telegram.send", "Telegram send"],
-          ] as Array<[WorkflowAction, string]>).map(([action, label]) => (
-            <Pressable key={action} accessibilityRole="button" accessibilityState={{ selected: stepAction === action }} onPress={() => setStepAction(action)} style={[styles.actionChip, { borderColor: stepAction === action ? colors.primary : colors.border, backgroundColor: stepAction === action ? colors.secondary : colors.card }]}>
-              <Text style={[styles.meta, { color: stepAction === action ? colors.primary : colors.foreground }]}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <TextInput
-          value={stepInput}
-          onChangeText={setStepInput}
-          maxLength={stepAction === "research.search" ? 500 : 1000}
-          multiline={stepAction === "assistant.ask" || stepAction === "telegram.send"}
-          placeholder={stepAction === "research.search" ? "কী বিষয়ে research করবে?" : stepAction === "assistant.ask" ? "AI-কে কী করতে বলবে?" : stepAction === "reminder.create" ? "Reminder title" : stepAction === "calendar.create" ? "Calendar event title" : "Telegram message"}
-          placeholderTextColor={colors.mutedForeground}
-          accessibilityLabel="Workflow step input"
-          style={[styles.input, { color: colors.foreground, borderColor: colors.border }]}
-        />
-        {stepAction === "reminder.create" ? (
-          <TextInput value={reminderAt} onChangeText={setReminderAt} placeholder="Reminder date/time (ISO or local date)" placeholderTextColor={colors.mutedForeground} accessibilityLabel="Reminder date and time" style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} />
-        ) : null}
-        {stepAction === "calendar.create" ? (
-          <>
-            <TextInput value={calendarStart} onChangeText={setCalendarStart} placeholder="Event start (ISO or local date/time)" placeholderTextColor={colors.mutedForeground} accessibilityLabel="Calendar event start" style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} />
-            <TextInput value={calendarEnd} onChangeText={setCalendarEnd} placeholder="Event end (ISO or local date/time)" placeholderTextColor={colors.mutedForeground} accessibilityLabel="Calendar event end" style={[styles.input, { color: colors.foreground, borderColor: colors.border }]} />
-          </>
-        ) : null}
-        <Pressable accessibilityRole="button" onPress={addDraftStep} disabled={!stepInput.trim() || draftSteps.length >= 8 || (stepAction === "reminder.create" && !reminderAt.trim()) || (stepAction === "calendar.create" && (!calendarStart.trim() || !calendarEnd.trim()))} style={[styles.secondaryButton, { borderColor: colors.border, opacity: !stepInput.trim() || draftSteps.length >= 8 || (stepAction === "reminder.create" && !reminderAt.trim()) ? 0.5 : 1 }]}>
-          <Feather name="plus-circle" size={16} color={colors.primary} />
-          <Text style={{ color: colors.foreground, fontWeight: "700" }}>Add step ({draftSteps.length}/8)</Text>
-        </Pressable>
-        {draftSteps.map((step, index) => (
-          <View key={step.id} style={[styles.draftStep, { borderTopColor: colors.border }]}>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={[styles.meta, { color: colors.primary }]}>Step {index + 1} · {step.action}</Text>
-              <Text style={[styles.meta, { color: colors.foreground }]}>{Object.values(step.input).join(" · ")}</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Remove step ${index + 1}`} onPress={() => setDraftSteps((current) => current.filter((item) => item.id !== step.id))}>
-              <Feather name="x-circle" size={18} color={colors.mutedForeground} />
-            </Pressable>
-          </View>
-        ))}
-        <Pressable accessibilityRole="button" onPress={() => { void createPersonalWorkflow(); }} disabled={!name.trim() || draftSteps.length < 1 || loading} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !name.trim() || draftSteps.length < 1 || loading ? 0.5 : 1 }]}>
-          <Feather name="save" size={16} color={colors.primaryForeground} />
-          <Text style={{ color: colors.primaryForeground, fontWeight: "700" }}>Save workflow ({draftSteps.length} steps)</Text>
-        </Pressable>
-      </View>
+      <WorkflowBuilderCard
+        colors={colors}
+        name={name}
+        onChangeName={setName}
+        stepAction={stepAction}
+        onChangeStepAction={setStepAction}
+        stepInput={stepInput}
+        onChangeStepInput={setStepInput}
+        reminderAt={reminderAt}
+        onChangeReminderAt={setReminderAt}
+        calendarStart={calendarStart}
+        onChangeCalendarStart={setCalendarStart}
+        calendarEnd={calendarEnd}
+        onChangeCalendarEnd={setCalendarEnd}
+        draftSteps={draftSteps}
+        onAddStep={addDraftStep}
+        onRemoveStep={(step) => setDraftSteps((current) => current.filter((item) => item.id !== step.id))}
+        onSave={() => { void createPersonalWorkflow(); }}
+        loading={loading}
+      />
       {loading ? <ActivityIndicator color={colors.primary} /> : null}
       {error ? <Text style={{ color: colors.destructive, marginVertical: 10 }}>{error}</Text> : null}
       <Text style={[styles.sectionTitle, { color: colors.foreground, marginTop: 18 }]}>আপনার Workflows ({workflows.length})</Text>
-      {workflows.map((workflow) => (
-        <View key={workflow.id} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.cardHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.workflowName, { color: colors.foreground }]}>{workflow.name}</Text>
-              <Text style={[styles.meta, { color: colors.mutedForeground }]}>{workflow.trigger} · {workflow.steps.length} step(s)</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${workflow.name} delete`} onPress={() => removeWorkflow(workflow)}>
-              <Feather name="trash-2" size={17} color={colors.mutedForeground} />
-            </Pressable>
-          </View>
-          <Text style={[styles.meta, { color: colors.mutedForeground }]}>{workflow.steps.map((step) => step.action).join(" → ")}</Text>
-          <Pressable accessibilityRole="button" disabled={busyId !== null || !workflow.enabled} onPress={() => confirmRun(workflow)} style={[styles.primaryButton, { backgroundColor: colors.secondary, opacity: busyId !== null || !workflow.enabled ? 0.5 : 1 }]}>
-            {busyId === workflow.id ? <ActivityIndicator color={colors.primary} /> : <Feather name="play" size={15} color={colors.primary} />}
-            <Text style={{ color: colors.foreground, fontWeight: "700" }}>{busyId === workflow.id ? "চলছে…" : "Run manually"}</Text>
-          </Pressable>
-        </View>
-      ))}
-      {!loading && workflows.length === 0 ? <Text style={[styles.meta, { color: colors.mutedForeground, marginTop: 10 }]}>এখনো কোনো workflow তৈরি হয়নি। উপরের form দিয়ে শুরু করুন।</Text> : null}
+      {!loading ? (
+        <WorkflowList
+          colors={colors}
+          workflows={workflows}
+          busyId={busyId}
+          onRun={confirmRun}
+          onDelete={removeWorkflow}
+        />
+      ) : null}
       {lastResult ? (
         <View style={[styles.result, { backgroundColor: colors.card, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>সর্বশেষ Run Result</Text>
@@ -473,18 +385,7 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 11, fontWeight: "700", letterSpacing: 0.8 },
   title: { fontSize: 26, fontWeight: "800", marginTop: 4 },
   subtitle: { fontSize: 13, lineHeight: 20, marginTop: 6, marginBottom: 16 },
-  card: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 10, marginTop: 12 },
   sectionTitle: { fontSize: 16, fontWeight: "700" },
-  input: { borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, paddingVertical: 11, fontSize: 14 },
-  primaryButton: { minHeight: 42, borderRadius: 11, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  cardHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
-  actionWrap: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  actionChip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 8 },
-  secondaryButton: { minHeight: 40, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  draftStep: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 9, borderTopWidth: 1 },
-  statusRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  workflowName: { fontSize: 15, fontWeight: "700" },
-  meta: { fontSize: 12, lineHeight: 18 },
   result: { borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 18, gap: 8 },
   resultText: { fontSize: 12, lineHeight: 18 },
 });

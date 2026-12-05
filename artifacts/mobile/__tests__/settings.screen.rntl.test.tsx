@@ -1,0 +1,90 @@
+import { fireEvent, render } from '@testing-library/react-native';
+import React from 'react';
+
+import { DEFAULT_SETTINGS } from '@/lib/assistant/types';
+
+const mockUpdateSettings = jest.fn();
+const mockBack = jest.fn();
+const mockSettings = { ...DEFAULT_SETTINGS, onlineAI: true, developerMode: false };
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ back: mockBack }),
+  useLocalSearchParams: () => ({}),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+jest.mock('@expo/vector-icons', () => ({ Feather: () => null }));
+jest.mock('@/hooks/useColors', () => ({
+  useColors: () => ({
+    background: '#000', foreground: '#fff', mutedForeground: '#aaa', primary: '#00d9ff',
+    primaryForeground: '#000', card: '#111', border: '#333', input: '#444', destructive: '#f44',
+    secondary: '#222', secondaryForeground: '#fff', accent: '#333', accentForeground: '#fff',
+  }),
+}));
+jest.mock('@/context/AssistantContext', () => ({
+  useAssistant: () => ({
+    settings: mockSettings,
+    updateSettings: mockUpdateSettings,
+    clearChat: jest.fn(),
+    expertReviewDraft: '',
+    clearExpertReviewDraft: jest.fn(),
+  }),
+}));
+jest.mock('@/context/OwnerAuthContext', () => ({
+  useOwnerAuth: () => ({ authenticated: true, signOut: jest.fn() }),
+}));
+jest.mock('@/components/ProviderManagerSection', () => ({ ProviderManagerSection: () => null }));
+jest.mock('@/lib/assistant/voice', () => ({
+  VOICE_LANGUAGES: [{ code: 'bn-BD', label: 'বাংলা (বাংলাদেশ)' }],
+  getAvailableSpeechVoices: jest.fn(async () => []),
+  rememberVoiceForLanguage: jest.fn((value) => value),
+  selectVoiceForLanguage: jest.fn(() => ({ preferences: {}, voiceIdentifier: null })),
+  speak: jest.fn(),
+  stopSpeaking: jest.fn(),
+}));
+jest.mock('@/lib/assistant/api', () => ({ streamDeveloperAnalysis: jest.fn(), streamReply: jest.fn() }));
+jest.mock('@/lib/assistant/developerData', () => ({
+  addDeveloperProjectMemory: jest.fn(), deleteDeveloperProjectMemory: jest.fn(), getAnalysisProjectNotes: jest.fn(() => []),
+  listDeveloperProjectMemory: jest.fn(async () => []), listDeveloperProjects: jest.fn(async () => []), saveDeveloperProject: jest.fn(),
+}));
+jest.mock('@/lib/assistant/expertReview', () => ({ buildExpertReviewPrompt: jest.fn(), inspectBadboyRepository: jest.fn() }));
+jest.mock('@/lib/assistant/telegram', () => ({
+  bindTelegramOwnerChat: jest.fn(), checkTelegramMessages: jest.fn(async () => []), connectTelegramBot: jest.fn(),
+  disconnectTelegramBot: jest.fn(), getTelegramOwnerChatId: jest.fn(async () => null), hasTelegramBot: jest.fn(async () => false),
+  parseTelegramOwnerCommand: jest.fn(), sendTelegramMessage: jest.fn(),
+}));
+jest.mock('@/lib/assistant/developer', () => ({
+  previewGitHubChanges: jest.fn(), executeAgentTask: jest.fn(), generateDevelopmentPlan: jest.fn(), getGitHubToken: jest.fn(async () => null),
+  getPluginRegistryStatus: jest.fn(() => []), getProjectBrainSummary: jest.fn(() => ({ name: 'Badboy', architecture: 'Worker', frameworks: [], apiEndpoints: [], knownLimitations: [] })),
+  removeGitHubToken: jest.fn(), runAutoQASuite: jest.fn(() => ({})), saveGitHubToken: jest.fn(),
+}));
+jest.mock('@/lib/assistant/developerEngine', () => ({ resolveDeveloperEngine: jest.fn(() => ({ status: 'active', activeEngine: 'native' })) }));
+jest.mock('@/lib/assistant/deviceControl', () => ({ openAllowedApp: jest.fn(), openCalendarDraft: jest.fn(), openDeviceSettings: jest.fn(), scheduleLocalReminder: jest.fn() }));
+jest.mock('@/lib/assistant/jarvis', () => ({
+  canDrawFloatingAssistant: jest.fn(() => false), openFloatingAssistantPermissionSettings: jest.fn(), startFloatingAssistant: jest.fn(), stopFloatingAssistant: jest.fn(),
+  isScreenAwarenessEnabled: jest.fn(() => false), openScreenAwarenessSettings: jest.fn(),
+}));
+
+import SettingsScreen from '@/app/(tabs)/settings';
+
+describe('SettingsScreen', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('renders the category home and filters categories', async () => {
+    const view = await render(<SettingsScreen />);
+    expect(view.getByText('Settings')).toBeOnTheScreen();
+    expect(view.getByLabelText('Search settings')).toBeOnTheScreen();
+
+    await fireEvent.changeText(view.getByLabelText('Search settings'), 'voice');
+    expect(view.getByLabelText('Go to Voice settings')).toBeOnTheScreen();
+    expect(view.queryByLabelText('Go to Account settings')).not.toBeOnTheScreen();
+  });
+
+  it('opens a settings category and keeps its controls interactive', async () => {
+    const view = await render(<SettingsScreen />);
+    await fireEvent.press(view.getByLabelText('Go to Voice settings'));
+    expect(view.getByText('Voice Control Center')).toBeOnTheScreen();
+    expect(view.getByLabelText('Back to Settings categories')).toBeOnTheScreen();
+  });
+});
