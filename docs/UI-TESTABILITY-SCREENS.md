@@ -18,7 +18,17 @@ testable without mounting a 2,000-line screen.
 | `app/(tabs)/settings.tsx` | `components/settings/SettingsHeader.tsx` | Back button, crown mark and title |
 | `app/(tabs)/settings.tsx` | `components/settings/SettingsCategoryList.tsx` | Search plus category list |
 | `app/(tabs)/settings.tsx` | `components/settings/SettingSwitch.tsx` | Labelled switch row |
+| `app/(tabs)/settings.tsx` | `components/settings/SettingsAccountSection.tsx` | Owner/account access and destructive actions |
+| `app/(tabs)/settings.tsx` | `components/settings/SettingsAiSection.tsx` | Provider details and Smart Agent task runner |
+| `app/(tabs)/settings.tsx` | `components/settings/SettingsAppearanceSection.tsx` | Theme picker |
+| `app/(tabs)/settings.tsx` | `components/settings/SettingsPrivacySection.tsx` | Online AI, personality and auto-improve |
+| `app/(tabs)/settings.tsx` | `components/settings/SettingsJarvisSection.tsx` | Floating bubble and screen awareness |
+| `app/(tabs)/settings.tsx` | `components/settings/SettingsManagementSection.tsx` | Roadmap preferences and release link |
+| `app/(tabs)/settings.tsx` | `components/settings/SettingsTelegramSection.tsx` | Telegram bot token, inbox and approval actions |
+| `app/(tabs)/settings.tsx` | `components/settings/SettingsVoiceSection.tsx` | Voice controls, installed voices and device actions |
+| `app/(tabs)/settings.tsx` | `components/settings/SettingsDeveloperSection.tsx` | Expert review, developer agent and GitHub tools |
 | `app/(tabs)/memory.tsx` | `components/memory/MemoryNoteCard.tsx` | Saved note with edit/delete actions |
+| `app/(tabs)/memory.tsx` | `components/memory/MemoryEditorCard.tsx` | Memory editor form and note list |
 
 The screens keep all state, storage and navigation logic. The extracted
 components receive values and callbacks as props, so labels, styles and
@@ -26,13 +36,17 @@ behavior stay unchanged.
 
 ## Tests
 
-The RNTL suite now has 22 suites and 100 tests. New component tests cover:
+The RNTL suite now has 34 suites and 124 tests. New component tests cover:
 
 - skill form input/tool toggles and the saved-skill list;
 - workflow builder validation, draft steps and the workflow list;
 - integration readiness rows and read-only integration cards;
 - settings header, category filtering/selection and switch changes;
-- memory note rendering and edit/delete actions.
+- every extracted settings section: account actions, provider/task runner,
+  themes, privacy/personality, Jarvis, management/roadmap, Telegram and voice
+  controls plus device actions;
+- memory note rendering and edit/delete actions;
+- the error fallback modal, restart success/failure and reset path.
 
 Run locally from `artifacts/mobile`:
 
@@ -43,9 +57,10 @@ npm run typecheck
 npm run typecheck:test
 ```
 
-The UI coverage gate passes at 79.66% statements/lines, 77.96% branches and
-62.31% functions. The extracted component folders are at or near 100% line
-coverage.
+The UI coverage gate passes at 84.27% statements/lines, 80.23% branches and
+73.29% functions. The per-file floor is enforced for extracted component
+folders (all current files are above the floor); full tab screens stay covered
+by the aggregate floor and their screen-level RNTL suites.
 
 ## Notes
 
@@ -53,5 +68,6 @@ coverage.
   `main` after #166 merges.
 - Maestro flows remain scaffolded; no emulator/device was available to execute
   them locally.
-- `settings.tsx` is still the largest screen. Further section-by-section
-  extraction can continue without changing this PR's component contracts.
+- `settings.tsx` keeps the state, storage and navigation handlers; every
+  settings section is now rendered by a dedicated component under
+  `components/settings/`.

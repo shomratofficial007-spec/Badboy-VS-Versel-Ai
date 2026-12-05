@@ -69,4 +69,78 @@ describe('SettingsTelegramSection', () => {
     await fireEvent.press(view.getByText('Inbox দেখুন'));
     expect(onRefresh).toHaveBeenCalled();
   });
+
+  it('binds a chat, approves commands, sends messages and disconnects', async () => {
+    const onBindOwner = jest.fn();
+    const onApproveCommand = jest.fn();
+    const onSend = jest.fn();
+    const onDisconnect = jest.fn();
+    const onChangeMessage = jest.fn();
+    const item = { id: 1, chatId: 55, sender: 'Owner', text: '/badboy ask hi', date: 1 };
+
+    const view = await render(
+      <SettingsTelegramSection
+        colors={colors}
+        styles={styles}
+        sectionCard={{}}
+        telegramConnected
+        telegramBusy={false}
+        telegramError={null}
+        telegramOwnerChatId={null}
+        telegramItems={[item]}
+        telegramMessage=""
+        botUsername="badboy"
+        botTokenDraft=""
+        onRefresh={jest.fn()}
+        onConnect={jest.fn()}
+        onDisconnect={onDisconnect}
+        onSend={onSend}
+        onChangeBotToken={jest.fn()}
+        onChangeMessage={onChangeMessage}
+        onBindOwner={onBindOwner}
+        onApproveCommand={onApproveCommand}
+        parseCommand={() => ({ kind: 'ask' })}
+      />,
+    );
+
+    await fireEvent.press(view.getByText('এই private chat-কে Owner bind করুন'));
+    expect(onBindOwner).toHaveBeenCalledWith(item);
+
+    await fireEvent.changeText(view.getByPlaceholderText('Bot-এ বার্তা লিখুন'), 'হ্যালো');
+    expect(onChangeMessage).toHaveBeenCalledWith('হ্যালো');
+
+    await view.rerender(
+      <SettingsTelegramSection
+        colors={colors}
+        styles={styles}
+        sectionCard={{}}
+        telegramConnected
+        telegramBusy={false}
+        telegramError="Telegram ব্যর্থ"
+        telegramOwnerChatId={55}
+        telegramItems={[item]}
+        telegramMessage="হ্যালো"
+        botUsername="badboy"
+        botTokenDraft=""
+        onRefresh={jest.fn()}
+        onConnect={jest.fn()}
+        onDisconnect={onDisconnect}
+        onSend={onSend}
+        onChangeBotToken={jest.fn()}
+        onChangeMessage={onChangeMessage}
+        onBindOwner={onBindOwner}
+        onApproveCommand={onApproveCommand}
+        parseCommand={() => ({ kind: 'ask' })}
+      />,
+    );
+
+    expect(view.getByText('Owner chat bound: 55')).toBeOnTheScreen();
+    expect(view.getByText('Telegram ব্যর্থ')).toBeOnTheScreen();
+    await fireEvent.press(view.getByText('Request review ও approve করুন'));
+    expect(onApproveCommand).toHaveBeenCalledWith(item);
+    await fireEvent.press(view.getByText('অনুমতি দিয়ে পাঠান'));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await fireEvent.press(view.getByText('Bot বিচ্ছিন্ন করুন'));
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+  });
 });

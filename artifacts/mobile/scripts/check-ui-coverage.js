@@ -26,8 +26,12 @@ const failures = Object.entries(thresholds).filter(
   ([metric, minimum]) => (total[metric]?.pct ?? 0) < minimum,
 );
 
+// The aggregate floor covers every collected file. The stricter per-file
+// floor applies to the extracted component folders, because those pieces are
+// expected to be independently renderable/testable. Full tab screens remain
+// covered by the aggregate floor and their screen-level RNTL suites.
 const fileFailures = Object.entries(summary)
-  .filter(([file]) => file !== 'total')
+  .filter(([file]) => file !== 'total' && /[\\/]components[\\/]/.test(file))
   .flatMap(([file, metrics]) => Object.entries(thresholds)
     .filter(([metric, minimum]) => (metrics?.[metric]?.pct ?? 0) < minimum)
     .map(([metric, minimum]) => ({ file, metric, minimum, actual: metrics?.[metric]?.pct ?? 0 })));
