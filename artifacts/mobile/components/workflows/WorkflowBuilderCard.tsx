@@ -64,7 +64,8 @@ export function WorkflowBuilderCard({
   const addOpacity =
     !stepInput.trim() ||
     draftSteps.length >= 8 ||
-    (stepAction === 'reminder.create' && !reminderAt.trim())
+    (stepAction === 'reminder.create' && !reminderAt.trim()) ||
+    missingCalendarDates
       ? 0.5
       : 1;
   const saveDisabled = !name.trim() || draftSteps.length < 1 || loading;

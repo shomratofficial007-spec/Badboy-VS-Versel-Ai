@@ -1,19 +1,16 @@
-import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMemo, useState } from 'react';
 import {
   Alert,
-  Pressable,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useAssistant } from '@/context/AssistantContext';
 import { useColors } from '@/hooks/useColors';
-import { MemoryNoteCard } from '@/components/memory/MemoryNoteCard';
+import { MemoryEditorCard, MemoryNoteList } from '@/components/memory/MemoryEditorCard';
 
 export default function MemoryScreen() {
   const colors = useColors();
@@ -122,96 +119,31 @@ export default function MemoryScreen() {
           : 'Private Memory Android/iOS SecureStore-এ encrypted থাকে এবং AI prompt-এ স্বয়ংক্রিয়ভাবে যোগ হয় না। AI-এর Project Memory আলাদা Cloudflare D1-এ থাকে।'}
       </Text>
 
-      {/* Form Card */}
-      <View style={[styles.form, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.formHeader}>
-          <Text style={[styles.label, { color: colors.foreground }]}>
-            {editingId ? 'মেমোরি নোট সম্পাদনা' : 'নতুন মেমোরি তৈরি'}
-          </Text>
-          {editingId ? (
-            <Pressable onPress={cancelEditing}>
-              <Text style={{ color: colors.destructive, fontSize: 13, fontWeight: '600' }}>বাতিল</Text>
-            </Pressable>
-          ) : null}
-        </View>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder="মেমোরির শিরোনাম (যেমন: কাজের তালিকা, ব্যক্তিগত নোট)"
-          placeholderTextColor={colors.mutedForeground}
-          maxLength={80}
-          style={[styles.titleInput, { color: colors.foreground, borderColor: colors.input }]}
-          accessibilityLabel="মেমোরির শিরোনাম"
-        />
-        <TextInput
-          value={content}
-          onChangeText={setContent}
-          placeholder="কী মনে রাখতে চান লিখুন…"
-          placeholderTextColor={colors.mutedForeground}
-          multiline
-          maxLength={2000}
-          style={[styles.noteInput, { color: colors.foreground, borderColor: colors.input }]}
-          accessibilityLabel="মেমোরির বিষয়বস্তু"
-        />
-        <Pressable
-          onPress={confirmSave}
-          disabled={!title.trim() || !content.trim() || saving}
-          style={[
-            styles.primaryButton,
-            {
-              backgroundColor: colors.primary,
-              opacity: !title.trim() || !content.trim() || saving ? 0.4 : 1,
-            },
-          ]}
-        >
-          <Feather name="shield" size={16} color={colors.primaryForeground} />
-          <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>
-            {saving ? 'সংরক্ষণ হচ্ছে…' : editingId ? 'আপডেট করুন' : 'লোকালে সেভ করুন'}
-          </Text>
-        </Pressable>
-      </View>
+      <MemoryEditorCard
+        colors={colors}
+        editingId={editingId}
+        title={title}
+        content={content}
+        saving={saving}
+        onChangeTitle={setTitle}
+        onChangeContent={setContent}
+        onCancel={cancelEditing}
+        onSave={confirmSave}
+      />
 
       {storageError ? (
         <Text style={{ color: colors.destructive, fontSize: 13, marginTop: 12 }}>{storageError}</Text>
       ) : null}
 
-      {/* Memory Search & List */}
-      <View style={styles.listHeading}>
-        <Text style={[styles.label, { color: colors.foreground }]}>আপনার সংরক্ষিত নোটসমূহ</Text>
-        <Text style={[styles.count, { color: colors.mutedForeground }]}>({filteredMemories.length})</Text>
-      </View>
-
-      {memories.length > 0 ? (
-        <View style={[styles.searchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="search" size={16} color={colors.mutedForeground} />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="নোট খুঁজুন…"
-            placeholderTextColor={colors.mutedForeground}
-            style={[styles.searchInput, { color: colors.foreground }]}
-          />
-        </View>
-      ) : null}
-
-      {filteredMemories.length ? (
-        filteredMemories.map((note) => (
-          <MemoryNoteCard
-            key={note.id}
-            colors={colors}
-            note={note}
-            onEdit={startEditing}
-            onDelete={(note) => confirmDelete(note.id, note.title)}
-          />
-        ))
-      ) : (
-        <View style={[styles.empty, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="info" size={18} color={colors.mutedForeground} />
-          <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-            {search.trim() ? 'আপনার খোঁজা অনুযায়ী কোনো নোট পাওয়া যায়নি।' : 'এখনো কোনো প্রাইভেট মেমোরি সংরক্ষিত হয়নি।'}
-          </Text>
-        </View>
-      )}
+      <MemoryNoteList
+        colors={colors}
+        memories={memories}
+        filteredMemories={filteredMemories}
+        search={search}
+        onChangeSearch={setSearch}
+        onEdit={startEditing}
+        onDelete={(note) => confirmDelete(note.id, note.title)}
+      />
     </ScrollView>
   );
 }
@@ -221,16 +153,4 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, textTransform: 'uppercase' },
   title: { fontSize: 26, fontWeight: '700', letterSpacing: -0.5, marginTop: 4 },
   subtitle: { fontSize: 13, lineHeight: 20, marginTop: 6 },
-  form: { borderWidth: 1, borderRadius: 18, padding: 14, marginTop: 20 },
-  formHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  label: { fontSize: 15, fontWeight: '700' },
-  titleInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginTop: 12 },
-  noteInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, minHeight: 80, textAlignVertical: 'top', marginTop: 8 },
-  primaryButton: { minHeight: 44, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 12 },
-  listHeading: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 22, marginBottom: 10 },
-  count: { fontSize: 13, fontWeight: '600' },
-  searchBox: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  searchInput: { flex: 1, fontSize: 14, padding: 0 },
-  empty: { borderWidth: 1, borderRadius: 16, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  emptyText: { fontSize: 13 },
 });

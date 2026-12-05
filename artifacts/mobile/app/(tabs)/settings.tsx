@@ -36,6 +36,9 @@ import { ProviderManagerSection } from '@/components/ProviderManagerSection';
 import { SettingsCategoryList, SETTINGS_CATEGORIES } from '@/components/settings/SettingsCategoryList';
 import { SettingsHeader } from '@/components/settings/SettingsHeader';
 import { SettingSwitch } from '@/components/settings/SettingSwitch';
+import { SettingsAiSection } from '@/components/settings/SettingsAiSection';
+import { SettingsVoiceSection } from '@/components/settings/SettingsVoiceSection';
+import { SettingsDeveloperSection } from '@/components/settings/SettingsDeveloperSection';
 import {
   canDrawFloatingAssistant,
   openFloatingAssistantPermissionSettings,
@@ -925,110 +928,16 @@ export default function SettingsScreen() {
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'ai' ? (
         <>
-            <Text onLayout={recordSettingsSection('ai')} style={[styles.eyebrow, { color: colors.primary }]}>AI &amp; FEATURES</Text>
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="zap" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>AI Provider &amp; Model</Text>
-        </View>
-        <View style={styles.accountInfoRow}>
-          <Feather name="hexagon" size={19} color={colors.primary} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.label, { color: colors.foreground }]}>AI Provider</Text>
-            <Text style={[styles.body, { color: colors.mutedForeground }]}>{settings.aiProvider === 'server' ? 'Server AI' : settings.aiProvider}</Text>
-          </View>
-          <Feather name="check-circle" size={16} color={colors.primary} />
-        </View>
-        <View style={styles.accountInfoRow}>
-          <Feather name="cpu" size={19} color={colors.primary} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Model Selection</Text>
-            <Text style={[styles.body, { color: colors.mutedForeground }]}>{settings.aiModel || 'Model not selected'}</Text>
-          </View>
-          <Feather name="check-circle" size={16} color={colors.primary} />
-        </View>
-        <View style={styles.accountInfoRow}>
-          <Feather name="layers" size={19} color={colors.primary} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Multi-AI Fallback</Text>
-            <Text style={[styles.body, { color: colors.mutedForeground }]}>{settings.aiFallbackProvider && settings.aiFallbackProvider !== 'none' ? settings.aiFallbackProvider + ' · ' + settings.aiFallbackModel : 'Disabled'}</Text>
-          </View>
-          <Feather name="check-circle" size={16} color={colors.primary} />
-        </View>
-        <Pressable
-          onPress={() => Alert.alert('Features Control', `Online AI is currently ${settings.onlineAI ? 'enabled' : 'disabled'}. Change it in Privacy & Personalization below.`)}
-          style={styles.accountInfoRow}
-          accessibilityRole="button"
-        >
-          <Feather name="sliders" size={19} color={colors.primary} />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.label, { color: colors.foreground }]}>Features Control</Text>
-            <Text style={[styles.body, { color: colors.mutedForeground }]}>Online AI: {settings.onlineAI ? 'Enabled' : 'Disabled'}</Text>
-          </View>
-          <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
-        </Pressable>
-      </View>
-      {/* Central Agent Task Execution Engine */}
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="cpu" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>BADBOY Smart Agent Task Engine</Text>
-        </View>
-        <Text style={[styles.body, { color: colors.mutedForeground }]}>
-          ভয়েস বা টেক্সট কম্যান্ড দিলে এজেন্ট নিজে উপযুক্ত টুল ও স্মার্ট রিজনিং সিলেক্ট করে লাইভ ওয়েব তথ্যসহ টাস্ক সম্পাদন করে।
-        </Text>
-        <TextInput
-          value={agentPrompt}
-          onChangeText={setAgentPrompt}
-          placeholder="যেমন: Search Cloudflare Workers docs / Play a song on YouTube"
-          placeholderTextColor={colors.mutedForeground}
-          style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input, marginTop: 8 }]}
-        />
-        <Pressable
-          onPress={() => void handleRunAgentTask()}
-          disabled={!agentPrompt.trim() || agentBusy}
-          style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !agentPrompt.trim() || agentBusy ? 0.5 : 1 }]}
-        >
-          {agentBusy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="play-circle" size={15} color={colors.primaryForeground} />}
-          <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>টাস্ক রান করুন</Text>
-        </Pressable>
-
-        {agentResult ? (
-          <View style={[styles.planCard, { borderColor: colors.border, backgroundColor: colors.background, marginTop: 10 }]}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.foreground }}>
-                টাস্ক স্ট্যাটাস: {agentResult.state.toUpperCase()} {agentResult.latencyMs ? `(${agentResult.latencyMs}ms)` : ''}
-              </Text>
-              <View style={[styles.categoryPill, { backgroundColor: agentResult.state === 'completed' ? colors.primary : colors.secondary }]}>
-                <Text style={{ fontSize: 10, fontWeight: '700', color: colors.primaryForeground }}>
-                  {agentResult.detectedLanguage.toUpperCase()} · {agentResult.requiresInternet ? 'ONLINE' : 'OFFLINE'}
-                </Text>
-              </View>
-            </View>
-            <Text style={[styles.body, { color: colors.foreground, marginTop: 6 }]}>{agentResult.summary}</Text>
-
-            {agentResult.state === 'permission_pending' && agentResult.confirmationMessage ? (
-              <View style={{ marginTop: 8, gap: 6 }}>
-                <Text style={{ color: colors.destructive, fontSize: 12, fontWeight: '600' }}>{agentResult.confirmationMessage}</Text>
-                <Pressable
-                  onPress={() => void handleRunAgentTask(agentResult.prompt, true)}
-                  style={[styles.primaryButton, { backgroundColor: colors.primary }]}
-                >
-                  <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>অনুমতি দিন ও সম্পাদন করুন</Text>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {agentResult.logs.length > 0 ? (
-              <View style={[styles.logBox, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 8 }]}>
-                {agentResult.logs.map((l, i) => (
-                  <Text key={i} style={[styles.logText, { color: colors.mutedForeground }]}>{l}</Text>
-                ))}
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-      </View>
+      <Text onLayout={recordSettingsSection('ai')} style={[styles.eyebrow, { color: colors.primary }]}>AI &amp; FEATURES</Text>
+      <SettingsAiSection
+        colors={colors}
+        settings={settings}
+        agentPrompt={agentPrompt}
+        agentBusy={agentBusy}
+        agentResult={agentResult}
+        onChangeAgentPrompt={setAgentPrompt}
+        onRunAgentTask={(prompt, confirmed) => { void handleRunAgentTask(prompt, confirmed); }}
+      />
 
 
         </>
@@ -1115,473 +1024,62 @@ export default function SettingsScreen() {
 
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'developer' ? (
         <>
-      <Text onLayout={recordSettingsSection('developer')} style={[styles.eyebrow, { color: colors.primary }]}>DEVELOPER TOOLS</Text>
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="clipboard" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Expert Review & Code Analysis</Text>
-        </View>
-        <Text style={[styles.body, { color: colors.mutedForeground }]}>
-          Badboy-এর কোনো উত্তর, কোড, Error বা প্রস্তাব এখানে পাঠাও। বিশ্লেষণের জন্য লেখাটি তোমার নির্বাচিত AI service-এ পাঠানো হবে। GitHub PAT যুক্ত থাকলে Repository-এর live file inventory যাচাই করবে। এটি শুধু রিপোর্ট তৈরি করে—কোড, PR বা Deploy পরিবর্তন করে না।
-        </Text>
-        <TextInput
-          value={expertReviewInput}
-          onChangeText={setExpertReviewInput}
-          placeholder="Badboy-এর উত্তর, কোড বা Error এখানে paste করো…"
-          placeholderTextColor={colors.mutedForeground}
-          multiline
-          textAlignVertical="top"
-          style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input, minHeight: 120, marginTop: 8 }]}
-        />
-        <Pressable
-          onPress={() => void handleExpertReview()}
-          disabled={!expertReviewInput.trim() || expertReviewBusy || !settings.onlineAI}
-          style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !expertReviewInput.trim() || expertReviewBusy || !settings.onlineAI ? 0.5 : 1 }]}
-        >
-          {expertReviewBusy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="search" size={15} color={colors.primaryForeground} />}
-          <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>Expert Review চালাও</Text>
-        </Pressable>
-        {!settings.onlineAI ? <Text style={[styles.smallNote, { color: colors.destructive }]}>অনলাইন AI বন্ধ আছে। Expert Review চালাতে Online AI চালু করো।</Text> : null}
-        {expertReviewEvidence ? (
-          <View style={[styles.wakeCard, { backgroundColor: colors.secondary }]}>
-            <Feather name={expertReviewEvidence.status === 'verified' ? 'check-circle' : 'alert-circle'} size={15} color={colors.secondaryForeground} />
-            <Text style={[styles.wakeText, { color: colors.secondaryForeground }]}>
-              Repository: {expertReviewEvidence.status.toUpperCase()} · {expertReviewEvidence.filePaths.length} file path · {expertReviewEvidence.note}
-            </Text>
-          </View>
-        ) : null}
-        {expertReviewError ? <Text style={[styles.smallNote, { color: colors.destructive }]}>{expertReviewError}</Text> : null}
-        {expertReviewReport ? (
-          <View style={[styles.infoCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
-            <Text style={[styles.label, { color: colors.foreground }]}>বিশ্লেষণ রিপোর্ট</Text>
-            <Text selectable style={[styles.body, { color: colors.foreground, lineHeight: 21 }]}>{expertReviewReport}</Text>
-            <Pressable onPress={() => void handleShareExpertReport()} style={[styles.primaryButton, { backgroundColor: colors.secondary, marginTop: 8 }]}>
-              <Feather name="share-2" size={15} color={colors.secondaryForeground} />
-              <Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>রিপোর্ট শেয়ার করুন</Text>
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-      {/* Developer Control Center */}
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="code" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>BADBOY Developer Platform</Text>
-        </View>
-        <SettingSwitch
-          colors={colors}
-          title="Developer Mode"
-          subtitle="ফোন থেকেই project, code review, QA ও integrations পরিচালনা করুন।"
-          value={settings.developerMode}
-          onValueChange={(value) => updateSettings({ developerMode: value })}
-        />
-
-        {settings.developerMode ? (
-          <View style={{ marginTop: 12, gap: 10 }}>
-            {/* Multi-engine Developer Agent Analysis */}
-            <View style={[styles.infoCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Feather name="cpu" size={16} color={colors.primary} />
-                <Text style={[styles.label, { color: colors.foreground }]}>Developer Agent · Analysis Copilot</Text>
-              </View>
-              <Text style={[styles.smallNote, { color: colors.mutedForeground, marginTop: 4 }]}>
-                কাজের নির্দেশনা দিলে Badboy পরিকল্পনা, ঝুঁকি, প্রয়োজনীয় ফাইল ও regression test বিশ্লেষণ করবে। এই ধাপে GitHub-এ কোনো ফাইল পড়া বা পরিবর্তন করা হবে না।
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 }}>
-                {([
-                  { id: 'native', label: 'Badboy Native', icon: 'cpu' },
-                  { id: 'copilot', label: 'Copilot SDK', icon: 'github' },
-                  { id: 'auto', label: 'Auto / Hybrid', icon: 'shuffle' },
-                ] as const).map((engine) => {
-                  const selected = settings.developerEngine === engine.id;
-                  return (
-                    <Pressable
-                      key={engine.id}
-                      onPress={() => {
-                        updateSettings({ developerEngine: engine.id });
-                        setDeveloperAnalysisError(null);
-                        setDeveloperAnalysisFallback('');
-                        setDeveloperAnalysisEngine('');
-                      }}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      style={{
-                        flexGrow: 1,
-                        minWidth: 105,
-                        borderWidth: selected ? 2 : 1,
-                        borderColor: selected ? colors.primary : colors.border,
-                        borderRadius: 12,
-                        paddingHorizontal: 10,
-                        paddingVertical: 9,
-                        backgroundColor: selected ? colors.secondary : colors.card,
-                        alignItems: 'center',
-                        gap: 4,
-                      }}
-                    >
-                      <Feather name={engine.icon as any} size={15} color={selected ? colors.primary : colors.mutedForeground} />
-                      <Text style={{ color: selected ? colors.foreground : colors.mutedForeground, fontSize: 11, fontWeight: '700' }}>{engine.label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <TextInput
-                value={developerAnalysisPrompt}
-                onChangeText={setDeveloperAnalysisPrompt}
-                placeholder="যেমন: Developer Mode-এর পরবর্তী কাজগুলো বিশ্লেষণ করে নিরাপদ implementation plan তৈরি করো…"
-                placeholderTextColor={colors.mutedForeground}
-                multiline
-                style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input, minHeight: 76, textAlignVertical: 'top', marginTop: 10 }]}
-              />
-              <Pressable
-                onPress={() => void handleDeveloperAnalysis()}
-                disabled={!developerAnalysisPrompt.trim() || developerAnalysisBusy || !settings.onlineAI}
-                style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !developerAnalysisPrompt.trim() || developerAnalysisBusy || !settings.onlineAI ? 0.5 : 1 }]}
-              >
-                {developerAnalysisBusy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="search" size={15} color={colors.primaryForeground} />}
-                <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>Analyze with selected engine</Text>
-              </Pressable>
-              {!settings.onlineAI ? <Text style={[styles.smallNote, { color: colors.destructive }]}>Analysis চালাতে Online AI চালু করতে হবে।</Text> : null}
-              {developerAnalysisEngine ? <Text style={[styles.smallNote, { color: colors.primary }]}>Selected execution: {developerAnalysisEngine}</Text> : null}
-              {developerAnalysisFallback ? <Text style={[styles.smallNote, { color: colors.mutedForeground }]}>{developerAnalysisFallback}</Text> : null}
-              {developerAnalysisError ? (
-                <View style={{ gap: 7 }}>
-                  <Text style={[styles.smallNote, { color: colors.destructive }]}>{developerAnalysisError}</Text>
-                  {settings.developerEngine === 'copilot' ? (
-                    <Pressable
-                      onPress={() => {
-                        updateSettings({ developerEngine: 'native' });
-                        void handleDeveloperAnalysis('native');
-                      }}
-                      style={[styles.secondaryButton, { backgroundColor: colors.secondary }]}
-                    >
-                      <Feather name="refresh-cw" size={14} color={colors.secondaryForeground} />
-                      <Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>একই Task Native দিয়ে Retry করুন</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
-              {developerAnalysisReport ? (
-                <View style={[styles.planCard, { borderColor: colors.border, backgroundColor: colors.card, marginTop: 8 }]}>
-                  <Text style={[styles.label, { color: colors.foreground }]}>Analysis Report</Text>
-                  <Text selectable style={[styles.body, { color: colors.foreground, marginTop: 6, lineHeight: 21 }]}>{developerAnalysisReport}</Text>
-                  <Pressable
-                    onPress={() => Share.share({ title: 'Badboy Developer Analysis', message: developerAnalysisReport }).catch(() => setDeveloperAnalysisError('রিপোর্ট শেয়ার করা যায়নি।'))}
-                    style={[styles.secondaryButton, { backgroundColor: colors.secondary, marginTop: 8 }]}
-                  >
-                    <Feather name="share-2" size={14} color={colors.secondaryForeground} />
-                    <Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>রিপোর্ট শেয়ার করুন</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-            </View>
-
-            {/* Navigation Modules Tabs */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
-              {[
-                { id: 'self', label: 'Self Dev', icon: 'cpu' },
-                { id: 'web', label: 'Web Dev', icon: 'globe' },
-                { id: 'android', label: 'Android APK', icon: 'smartphone' },
-                { id: 'qa', label: 'Auto QA', icon: 'check-square' },
-                { id: 'brain', label: 'Project Brain', icon: 'database' },
-                { id: 'plugins', label: 'Plugins', icon: 'grid' },
-              ].map((tab) => (
-                <Pressable
-                  key={tab.id}
-                  onPress={() => setActiveDevTab(tab.id as ModuleCategory)}
-                  style={[
-                    styles.tabButtonHorizontal,
-                    {
-                      backgroundColor: activeDevTab === tab.id ? colors.primary : colors.secondary,
-                    },
-                  ]}
-                >
-                  <Feather
-                    name={tab.icon as any}
-                    size={13}
-                    color={activeDevTab === tab.id ? colors.primaryForeground : colors.secondaryForeground}
-                  />
-                  <Text
-                    style={[
-                      styles.tabText,
-                      {
-                        color: activeDevTab === tab.id ? colors.primaryForeground : colors.secondaryForeground,
-                      },
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
-            {/* Prompt Input Box */}
-            <Text style={[styles.label, { color: colors.foreground, marginTop: 4 }]}>
-              {activeDevTab === 'web'
-                ? 'ওয়েব নির্দেশিকা (যেমন: Build a website for my Telegram channel)'
-                : activeDevTab === 'android'
-                ? 'অ্যান্ড্রয়েড নির্দেশিকা (যেমন: Create an Android app and prepare an APK)'
-                : activeDevTab === 'qa'
-                ? 'QA নির্দেশিকা (যেমন: Inspect this project, find bugs, and fix them)'
-                : 'সেলফ নির্দেশিকা (যেমন: Badboy, add a new reminder feature to yourself)'}
-            </Text>
-            <TextInput
-              value={featureRequestInput}
-              onChangeText={setFeatureRequestInput}
-              placeholder="বাংলা বা ইংরেজিতে আপনার নির্দেশ দিন…"
-              placeholderTextColor={colors.mutedForeground}
-              multiline
-              style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input, minHeight: 60 }]}
-            />
-            <Pressable
-              onPress={handleCreatePlan}
-              disabled={!featureRequestInput.trim() || devBusy}
-              style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !featureRequestInput.trim() || devBusy ? 0.5 : 1 }]}
-            >
-              <Feather name="play" size={15} color={colors.primaryForeground} />
-              <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>প্ল্যান ও ওয়ার্কফ্লো তৈরি করুন</Text>
-            </Pressable>
-
-            {/* Current Plan Viewer */}
-            {currentPlan ? (
-              <View style={[styles.planCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={[styles.planTitle, { color: colors.primary }]}>{currentPlan.title}</Text>
-                  <View style={[styles.categoryPill, { backgroundColor: colors.secondary }]}>
-                    <Text style={{ fontSize: 10, fontWeight: '700', color: colors.secondaryForeground }}>{(currentPlan.category || 'general').toUpperCase()}</Text>
-                  </View>
-                </View>
-
-                <Text style={[styles.body, { color: colors.foreground, marginTop: 6 }]}>{currentPlan.featureDescription}</Text>
-
-                <Text style={[styles.label, { color: colors.foreground, marginTop: 10 }]}>পরিবর্তনযোগ্য ফাইলসমূহ:</Text>
-                {(Array.isArray(currentPlan.filesToModify) ? currentPlan.filesToModify : []).map((f) => (
-                  <Text key={f} style={[styles.smallNote, { color: colors.mutedForeground, marginTop: 2 }]}>• {f}</Text>
-                ))}
-
-                <Text style={[styles.label, { color: colors.foreground, marginTop: 10 }]}>কাজসমূহ (Tasks):</Text>
-                {(Array.isArray(currentPlan.tasks) ? currentPlan.tasks : []).map((t) => (
-                  <View key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                    <Feather name="alert-circle" size={13} color={colors.mutedForeground} />
-                    <Text style={[styles.body, { color: colors.foreground }]}>{t.title}</Text>
-                  </View>
-                ))}
-
-                <View style={[styles.wakeCard, { backgroundColor: colors.secondary, marginTop: 10 }]}>
-                  <Feather name="shield" size={15} color={colors.secondaryForeground} />
-                  <Text style={[styles.wakeText, { color: colors.secondaryForeground }]}>{currentPlan.securityNotes}</Text>
-                </View>
-
-                <Pressable
-                  onPress={handleExecutePlanAndPR}
-                  disabled={devBusy}
-                  style={[styles.primaryButton, { backgroundColor: colors.primary, marginTop: 12 }]}
-                >
-                  {devBusy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="git-pull-request" size={15} color={colors.primaryForeground} />}
-                  <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>GitHub read-only preview দেখুন</Text>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {/* Project Brain View */}
-            {activeDevTab === 'brain' && projectBrain ? (
-              <View style={[styles.infoCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Feather name="database" size={16} color={colors.primary} />
-                  <Text style={[styles.label, { color: colors.foreground }]}>Project Brain (Knowledge Base)</Text>
-                </View>
-                <Text style={[styles.body, { color: colors.foreground, fontWeight: '600', marginTop: 6 }]}>{projectBrain.name}</Text>
-                <Text style={[styles.body, { color: colors.mutedForeground, marginTop: 4 }]}>{projectBrain.architecture}</Text>
-                <Text style={[styles.label, { color: colors.foreground, marginTop: 8 }]}>ফ্রেমওয়ার্ক ও টেকনোলজি:</Text>
-                {projectBrain.frameworks.map((fw) => (
-                  <Text key={fw} style={[styles.smallNote, { color: colors.mutedForeground }]}>• {fw}</Text>
-                ))}
-                <Pressable
-                  onPress={() => void handleSaveProjectBrain()}
-                  disabled={developerDataBusy}
-                  style={[styles.secondaryButton, { backgroundColor: colors.secondary, marginTop: 12, opacity: developerDataBusy ? 0.5 : 1 }]}
-                >
-                  {developerDataBusy ? <ActivityIndicator size="small" color={colors.secondaryForeground} /> : <Feather name="upload" size={14} color={colors.secondaryForeground} />}
-                  <Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>Private D1-এ Project Brain সংরক্ষণ</Text>
-                </Pressable>
-                {developerProjects.length > 0 ? (
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                    {developerProjects.map((project) => (
-                      <Pressable
-                        key={project.project_id}
-                        onPress={() => setSelectedDeveloperProjectId(project.project_id)}
-                        style={{ borderWidth: 1, borderColor: selectedDeveloperProjectId === project.project_id ? colors.primary : colors.border, borderRadius: 10, paddingHorizontal: 9, paddingVertical: 6 }}
-                      >
-                        <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: '600' }}>{project.name}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
-                <Text style={[styles.label, { color: colors.foreground, marginTop: 12 }]}>Private Project Memory</Text>
-                <Text style={[styles.smallNote, { color: colors.mutedForeground, marginTop: 4 }]}>
-                  এই নোটগুলো Developer Agent-এর analysis context-এ ব্যবহার হতে পারে। Sensitive হিসেবে চিহ্নিত নোট AI-তে পাঠানো হয় না।
-                </Text>
-                <TextInput
-                  value={developerMemoryDraft}
-                  onChangeText={setDeveloperMemoryDraft}
-                  placeholder="এই Project সম্পর্কে ব্যক্তিগত নোট লিখুন…"
-                  placeholderTextColor={colors.mutedForeground}
-                  multiline
-                  style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input, minHeight: 64, textAlignVertical: 'top', marginTop: 7 }]}
-                />
-                <Pressable
-                  onPress={() => void handleAddDeveloperMemory()}
-                  disabled={!selectedDeveloperProjectId || !developerMemoryDraft.trim() || developerDataBusy}
-                  style={[styles.primaryButton, { backgroundColor: colors.primary, marginTop: 8, opacity: !selectedDeveloperProjectId || !developerMemoryDraft.trim() || developerDataBusy ? 0.5 : 1 }]}
-                >
-                  <Feather name="plus" size={14} color={colors.primaryForeground} />
-                  <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>Private Note সংরক্ষণ</Text>
-                </Pressable>
-                {developerMemories.map((memory) => (
-                  <View key={memory.memory_id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderTopWidth: 1, borderColor: colors.border, paddingTop: 8, marginTop: 8 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.body, { color: colors.foreground }]}>{memory.content}</Text>
-                      <Text style={[styles.smallNote, { color: colors.mutedForeground }]}>{memory.privacy_level} · {new Date(memory.updated_at).toLocaleString()}</Text>
-                    </View>
-                    <Pressable onPress={() => void handleDeleteDeveloperMemory(memory.memory_id)} disabled={developerDataBusy} accessibilityRole="button" accessibilityLabel="Delete private project note">
-                      <Feather name="trash-2" size={15} color={colors.destructive} />
-                    </Pressable>
-                  </View>
-                ))}
-                {developerDataError ? <Text style={[styles.smallNote, { color: colors.destructive, marginTop: 7 }]}>{developerDataError}</Text> : null}
-              </View>
-            ) : null}
-
-            {/* Auto QA View */}
-            {activeDevTab === 'qa' && qaResult ? (
-              <View style={[styles.infoCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Feather name="check-square" size={16} color={colors.primary} />
-                  <Text style={[styles.label, { color: colors.foreground }]}>Auto QA & ভ্যালিডেশন সুইট</Text>
-                </View>
-                {qaResult.details.map((d, idx) => (
-                  <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
-                    <Feather name="check-circle" size={13} color={colors.primary} />
-                    <Text style={[styles.body, { color: colors.foreground, fontSize: 12 }]}>{d}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-
-            {/* Plugin Marketplace Status View */}
-            {activeDevTab === 'plugins' ? (
-              <View style={[styles.infoCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Feather name="grid" size={16} color={colors.primary} />
-                  <Text style={[styles.label, { color: colors.foreground }]}>Plugin Marketplace & Tool Registry</Text>
-                </View>
-                {plugins.map((p) => (
-                  <View key={p.id} style={{ borderBottomWidth: 1, borderColor: colors.border, paddingVertical: 6 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={[styles.body, { color: colors.foreground, fontWeight: '700' }]}>{p.name}</Text>
-                      <Text style={{ fontSize: 10, color: colors.primary, fontWeight: '700' }}>{p.status.toUpperCase()}</Text>
-                    </View>
-                    <Text style={[styles.smallNote, { color: colors.mutedForeground }]}>{p.description}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-
-            {/* Android APK & EAS CLI Guidelines Card */}
-            {activeDevTab === 'android' ? (
-              <View style={[styles.infoCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Feather name="smartphone" size={16} color={colors.primary} />
-                  <Text style={[styles.label, { color: colors.foreground }]}>Android APK / AAB বিল্ড কনফিগারেশন</Text>
-                </View>
-                <Text style={[styles.body, { color: colors.mutedForeground, marginTop: 6 }]}>
-                  Expo/EAS বিল্ড প্রফাইল সম্পূর্ণ কনফিগার করা আছে। টার্মিনালে সরাসরি নিচের কমান্ড দিয়ে APK ফাইল তৈরি করা যাবে:
-                </Text>
-                <Text style={[styles.logText, { color: colors.primary, marginTop: 4 }]}>
-                  npx eas-cli build --platform android --profile preview
-                </Text>
-              </View>
-            ) : null}
-
-            {/* Web Dev & Cloudflare Worker Guidelines Card */}
-            {activeDevTab === 'web' ? (
-              <View style={[styles.infoCard, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Feather name="globe" size={16} color={colors.primary} />
-                  <Text style={[styles.label, { color: colors.foreground }]}>Cloudflare Worker Hosting & Deploy</Text>
-                </View>
-                <Text style={[styles.body, { color: colors.mutedForeground, marginTop: 6 }]}>
-                  একটি Cloudflare Worker API, AI, Memory এবং Expo Static Web Export serve করে। Repository root থেকে build ও deploy করুন:
-                </Text>
-                <Text style={[styles.logText, { color: colors.primary, marginTop: 4 }]}>
-                  pnpm run build && pnpm run deploy
-                </Text>
-              </View>
-            ) : null}
-
-            {/* GitHub Credentials Management */}
-            <View style={[styles.rule, { backgroundColor: colors.border }]} />
-            <Text style={[styles.label, { color: colors.foreground }]}>GitHub Personal Access Token (PAT)</Text>
-            {githubToken ? (
-              <View style={{ gap: 6 }}>
-                <View style={[styles.connectedPill, { backgroundColor: colors.secondary }]}>
-                  <Feather name="check" size={14} color={colors.primary} />
-                  <Text style={{ color: colors.secondaryForeground, fontSize: 13, fontWeight: '600' }}>
-                    GitHub PAT সংযুক্ত আছে (••••{githubToken.slice(-4)})
-                  </Text>
-                </View>
-                <Pressable onPress={handleRemoveGithubToken} style={styles.textButton}>
-                  <Text style={{ color: colors.destructive, fontWeight: '600' }}>টোকেন মুছুন</Text>
-                </Pressable>
-              </View>
-            ) : (
-              <View style={{ gap: 8 }}>
-                <TextInput
-                  value={githubTokenDraft}
-                  onChangeText={setGithubTokenDraft}
-                  placeholder="ghp_xxxxxxxxxxxx"
-                  placeholderTextColor={colors.mutedForeground}
-                  secureTextEntry
-                  style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input }]}
-                />
-                <Pressable
-                  onPress={handleSaveGithubToken}
-                  disabled={!githubTokenDraft.trim()}
-                  style={[styles.secondaryButton, { backgroundColor: colors.secondary, opacity: !githubTokenDraft.trim() ? 0.5 : 1 }]}
-                >
-                  <Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>টোকেন সংরক্ষণ করুন</Text>
-                </Pressable>
-              </View>
-            )}
-
-            {/* Diagnostic Logs & Errors */}
-            {devError ? <Text style={[styles.errorText, { color: colors.destructive }]}>{devError}</Text> : null}
-
-            {prResult?.success && prResult.prUrl ? (
-              <View style={[styles.prSuccessCard, { borderColor: colors.primary, backgroundColor: colors.secondary }]}>
-                <Feather name="check-circle" size={18} color={colors.primary} />
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={{ color: colors.foreground, fontWeight: '700' }}>{prResult.summary}</Text>
-                  <Pressable onPress={() => void Linking.openURL(prResult.prUrl!)}>
-                    <Text style={{ color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' }}>
-                      GitHub-এ PR দেখুন: #{prResult.prNumber}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
-
-
-
-
-          </View>
-        ) : (
-          <Text style={[styles.smallNote, { color: colors.mutedForeground }]}>
-            এই মোডে ফিচার পরিকল্পনা ও GitHub read-only preview দেখা যাবে। যাচাই করা code diff ও মালিকের অনুমোদন ছাড়া কোনো repository write বা Pull Request তৈরি হবে না।
-          </Text>
-        )}
-      </View>
-
-
+      <SettingsDeveloperSection
+        colors={colors}
+        styles={styles}
+        sectionCard={sectionCard}
+        settings={settings}
+        updateSettings={updateSettings}
+        recordSettingsSection={recordSettingsSection}
+        expertReviewInput={expertReviewInput}
+        setExpertReviewInput={setExpertReviewInput}
+        handleExpertReview={() => { void handleExpertReview(); }}
+        expertReviewBusy={expertReviewBusy}
+        expertReviewEvidence={expertReviewEvidence}
+        expertReviewError={expertReviewError}
+        expertReviewReport={expertReviewReport}
+        handleShareExpertReport={() => { void handleShareExpertReport(); }}
+        activeDevTab={activeDevTab}
+        setActiveDevTab={setActiveDevTab}
+        developerAnalysisPrompt={developerAnalysisPrompt}
+        setDeveloperAnalysisPrompt={setDeveloperAnalysisPrompt}
+        developerAnalysisBusy={developerAnalysisBusy}
+        developerAnalysisEngine={developerAnalysisEngine}
+        setDeveloperAnalysisEngine={setDeveloperAnalysisEngine}
+        developerAnalysisFallback={developerAnalysisFallback}
+        setDeveloperAnalysisFallback={setDeveloperAnalysisFallback}
+        developerAnalysisError={developerAnalysisError}
+        setDeveloperAnalysisError={setDeveloperAnalysisError}
+        developerAnalysisReport={developerAnalysisReport}
+        handleDeveloperAnalysis={(engine: DeveloperEngineMode) => { void handleDeveloperAnalysis(engine); }}
+        featureRequestInput={featureRequestInput}
+        setFeatureRequestInput={setFeatureRequestInput}
+        devBusy={devBusy}
+        handleCreatePlan={() => { void handleCreatePlan(); }}
+        currentPlan={currentPlan}
+        handleExecutePlanAndPR={() => { void handleExecutePlanAndPR(); }}
+        projectBrain={projectBrain}
+        handleSaveProjectBrain={() => { void handleSaveProjectBrain(); }}
+        developerDataBusy={developerDataBusy}
+        developerProjects={developerProjects}
+        selectedDeveloperProjectId={selectedDeveloperProjectId}
+        setSelectedDeveloperProjectId={setSelectedDeveloperProjectId}
+        developerMemoryDraft={developerMemoryDraft}
+        setDeveloperMemoryDraft={setDeveloperMemoryDraft}
+        handleAddDeveloperMemory={() => { void handleAddDeveloperMemory(); }}
+        developerMemories={developerMemories}
+        handleDeleteDeveloperMemory={(id: string) => { void handleDeleteDeveloperMemory(id); }}
+        developerDataError={developerDataError}
+        qaResult={qaResult}
+        plugins={plugins}
+        githubToken={githubToken}
+        githubTokenDraft={githubTokenDraft}
+        setGithubTokenDraft={setGithubTokenDraft}
+        handleRemoveGithubToken={() => { void handleRemoveGithubToken(); }}
+        handleSaveGithubToken={() => { void handleSaveGithubToken(); }}
+        devError={devError}
+        prResult={prResult}
+      />
         </>
       ) : null}
 
@@ -1627,136 +1125,28 @@ export default function SettingsScreen() {
 {activeSettingsCategory === 'all' || activeSettingsCategory === 'voice' ? (
         <>
       <Text onLayout={recordSettingsSection('voice')} style={[styles.eyebrow, { color: colors.primary }]}>VOICE &amp; DEVICE</Text>
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="mic" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Voice Control Center</Text>
-        </View>
-        <SettingSwitch colors={colors} title="Voice Processing Consent" subtitle="ভয়েস ফিচার ব্যবহারের অনুমতি। রেকর্ড করা অডিও transcription-এর জন্য অনলাইন AI সার্ভারে পাঠানো হতে পারে।" value={settings.voiceProcessingConsent} onValueChange={(value) => updateSettings({ voiceProcessingConsent: value })} />
-        <View style={[styles.rule, { backgroundColor: colors.border }]} />
-        <SettingSwitch colors={colors} title="Voice Input" subtitle="মাইক্রোফোন দিয়ে বাংলা/ইংরেজি কথা থেকে লেখা তৈরি।" value={settings.voiceInputEnabled} onValueChange={(value) => updateSettings({ voiceInputEnabled: value })} />
-        <SettingSwitch colors={colors} title="Voice Output" subtitle="Badboy-এর উত্তর TTS দিয়ে পড়ে শোনানো এবং Play/Stop নিয়ন্ত্রণ।" value={settings.voiceOutputEnabled} onValueChange={(value) => updateSettings({ voiceOutputEnabled: value })} />
-        <SettingSwitch colors={colors} title="Auto Speak Replies" subtitle="নতুন AI উত্তর এলে নিজে থেকে পড়ে শোনাবে।" value={settings.autoSpeakReplies} onValueChange={(value) => updateSettings({ autoSpeakReplies: value })} />
-        <SettingSwitch colors={colors} title="Auto Submit Voice Input" subtitle="Hey Badboy wake-word turns auto-send করবে। Manual mic সবসময় editable draft; Live Voice Conversation turns auto-send করে." value={settings.autoSubmitVoice} onValueChange={(value) => updateSettings({ autoSubmitVoice: value })} />
-        <SettingSwitch colors={colors} title="Hey Badboy Wake Word" subtitle="সম্মতি ও microphone permission থাকলে Android-এ wake-word listener চালু রাখবে।" value={settings.wakeWordEnabled} onValueChange={(value) => updateSettings({ wakeWordEnabled: value })} />
-        <View style={[styles.rule, { backgroundColor: colors.border }]} />
-        <Text style={[styles.label, { color: colors.foreground, marginBottom: 8 }]}>ভাষা নির্বাচন · Language</Text>
-        <TextInput value={languageSearch} onChangeText={setLanguageSearch} placeholder="ভাষা খুঁজুন / Search language..." placeholderTextColor={colors.mutedForeground} style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input, marginTop: 0, marginBottom: 8 }]} accessibilityLabel="ভাষা খুঁজুন" />
-        <ScrollView nestedScrollEnabled style={{ maxHeight: 220, borderWidth: 1, borderColor: colors.border, borderRadius: 12 }} contentContainerStyle={{ padding: 6, gap: 5 }}>
-          {VOICE_LANGUAGES.filter((item) => !languageSearch.trim() || item.label.toLocaleLowerCase().includes(languageSearch.trim().toLocaleLowerCase()) || item.code.toLocaleLowerCase().includes(languageSearch.trim().toLocaleLowerCase())).map((item) => {
-            const selected = settings.voiceLanguage === item.code;
-            return <Pressable key={item.code} onPress={() => {
-              const selection = selectVoiceForLanguage(
-                settings.voiceIdentifiersByLanguage ?? {},
-                settings.voiceLanguage,
-                settings.voiceIdentifier ?? null,
-                item.code,
-              );
-              updateSettings({
-                voiceLanguage: item.code,
-                voiceIdentifier: selection.voiceIdentifier,
-                voiceIdentifiersByLanguage: selection.preferences,
-              });
-              setLanguageSearch('');
-            }} accessibilityRole="button" accessibilityState={{ selected }} style={{ minHeight: 42, borderRadius: 9, borderWidth: selected ? 1.5 : 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.secondary : colors.background, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <View style={{ flex: 1 }}><Text style={{ color: colors.foreground, fontSize: 13, fontWeight: selected ? '800' : '500' }}>{item.label}</Text><Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{item.code}</Text></View>
-              {selected ? <Feather name="check-circle" size={16} color={colors.primary} /> : null}
-            </Pressable>;
-          })}
-        </ScrollView>
-        <View style={[styles.rule, { backgroundColor: colors.border }]} />
-        <Text style={[styles.label, { color: colors.foreground, marginBottom: 4 }]}>পছন্দের কণ্ঠস্বর · Voice</Text>
-        <Text style={[styles.smallNote, { color: colors.mutedForeground, marginTop: 0, marginBottom: 8 }]}>ফোনে ইনস্টল করা TTS voice-গুলো এখানে দেখাবে। ভাষা অনুযায়ী উপলভ্য কণ্ঠস্বর আলাদা হতে পারে।</Text>
-        {voiceListLoading ? <ActivityIndicator size="small" color={colors.primary} /> : null}
-        <ScrollView nestedScrollEnabled style={{ maxHeight: 190, borderWidth: 1, borderColor: colors.border, borderRadius: 12 }} contentContainerStyle={{ padding: 6, gap: 5 }}>
-          <Pressable onPress={() => updateSettings({
-            voiceIdentifier: null,
-            voiceIdentifiersByLanguage: rememberVoiceForLanguage(
-              settings.voiceIdentifiersByLanguage ?? {},
-              settings.voiceLanguage,
-              null,
-            ),
-          })} style={{ minHeight: 42, borderRadius: 9, borderWidth: 1, borderColor: settings.voiceIdentifier ? colors.border : colors.primary, backgroundColor: settings.voiceIdentifier ? colors.background : colors.secondary, paddingHorizontal: 10, justifyContent: 'center' }}>
-            <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: settings.voiceIdentifier ? '500' : '800' }}>ডিফল্ট / Cloud voice</Text>
-          </Pressable>
-          {availableVoices.filter((voice) => voice.language.toLowerCase().split(/[-_]/)[0] === settings.voiceLanguage.toLowerCase().split(/[-_]/)[0]).map((voice) => {
-            const selected = settings.voiceIdentifier === voice.identifier;
-            return <View key={voice.identifier} style={{ minHeight: 48, borderRadius: 9, borderWidth: selected ? 1.5 : 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.secondary : colors.background, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Pressable onPress={() => updateSettings({
-                voiceIdentifier: voice.identifier,
-                voiceIdentifiersByLanguage: rememberVoiceForLanguage(
-                  settings.voiceIdentifiersByLanguage ?? {},
-                  settings.voiceLanguage,
-                  voice.identifier,
-                ),
-              })} style={{ flex: 1, justifyContent: 'center', minHeight: 42 }}>
-                <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 12, fontWeight: selected ? '800' : '500' }}>{voice.name}</Text><Text style={{ color: colors.mutedForeground, fontSize: 10 }}>{voice.language}</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`নমুনা শুনুন: ${voice.name}`} onPress={() => { updateSettings({ voiceIdentifier: voice.identifier }); speak(settings.voiceLanguage.startsWith('bn') ? 'হ্যালো, আমি ব্যাডবয়। তোমার কেমন লাগছে?' : 'Hello, I am Badboy. How do you like this voice?', settings.voiceLanguage, {}, voice.identifier); }} style={{ paddingHorizontal: 9, paddingVertical: 7, borderRadius: 8, backgroundColor: colors.primary }}>
-                <Feather name="play" size={14} color={colors.primaryForeground} />
-              </Pressable>
-            </View>;
-          })}
-          {!voiceListLoading && availableVoices.filter((voice) => voice.language.toLowerCase().split(/[-_]/)[0] === settings.voiceLanguage.toLowerCase().split(/[-_]/)[0]).length === 0 ? <Text style={{ color: colors.mutedForeground, fontSize: 12, padding: 10 }}>এই ভাষার কোনো installed voice পাওয়া যায়নি। ডিফল্ট voice ব্যবহার হবে। Android-এর Text-to-Speech settings থেকে voice install করতে পারো।</Text> : null}
-        </ScrollView>
-        <Pressable onPress={() => stopSpeaking()} style={[styles.secondaryButton, { backgroundColor: colors.secondary, marginTop: 8 }]}>
-          <Feather name="square" size={13} color={colors.secondaryForeground} /><Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>নমুনা বন্ধ করুন</Text>
-        </Pressable>
-        <View style={[styles.wakeCard, { backgroundColor: colors.accent }]}>
-          <Feather name="shield" size={16} color={colors.accentForeground} />
-          <Text style={[styles.wakeText, { color: colors.accentForeground }]}>
-            Offline wake model বর্তমানে “Hey Badboy” phrase শনাক্ত করে; “Oi/ওহে” background wake phrase হিসেবে এখনো model-এ নেই। চালাতে Voice Consent, microphone permission এবং Android 14+ native build দরকার। Android battery policy বা process kill হলে listener থেমে যেতে পারে; বাস্তব ফোনে পরীক্ষা প্রয়োজন।
-          </Text>
-        </View>
-      </View>
-
-      <View style={[styles.section, sectionCard]}>
-        <View style={styles.sectionTitleRow}>
-          <Feather name="smartphone" size={17} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Android Control & Reminders</Text>
-        </View>
-        <Text style={[styles.body, { color: colors.mutedForeground }]}>
-          অনুমোদিত অ্যাপ খোলা, Wi-Fi/Bluetooth settings-এ যাওয়া, ফোনে local reminder এবং Calendar event draft তৈরি করা যাবে। কোনো system toggle গোপনে পরিবর্তন করা হবে না।
-        </Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-          {([
-            ['youtube', 'YouTube'], ['chrome', 'Chrome'], ['gmail', 'Gmail'],
-            ['maps', 'Maps'], ['whatsapp', 'WhatsApp'], ['telegram', 'Telegram'],
-          ] as const).map(([id, label]) => (
-            <Pressable key={id} onPress={() => void runDeviceAction(() => openAllowedApp(id), `${label} খোলার অনুরোধ পাঠানো হয়েছে।`)} style={[styles.secondaryButton, { backgroundColor: colors.secondary, paddingHorizontal: 12 }]}>
-              <Text style={{ color: colors.secondaryForeground, fontWeight: '700', fontSize: 12 }}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-          {([
-            ['wifi', 'Wi-Fi settings'], ['bluetooth', 'Bluetooth'], ['sound', 'Sound'], ['app', 'App settings'],
-          ] as const).map(([id, label]) => (
-            <Pressable key={id} onPress={() => void runDeviceAction(() => openDeviceSettings(id), `${label} খোলা হয়েছে।`)} style={[styles.secondaryButton, { backgroundColor: colors.secondary, paddingHorizontal: 12 }]}>
-              <Text style={{ color: colors.secondaryForeground, fontWeight: '700', fontSize: 12 }}>{label}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <View style={[styles.rule, { backgroundColor: colors.border, marginVertical: 12 }]} />
-        <Text style={[styles.label, { color: colors.foreground }]}>Reminder / Calendar event</Text>
-        <TextInput value={reminderTitle} onChangeText={setReminderTitle} maxLength={80} placeholder="কাজের নাম / Title" placeholderTextColor={colors.mutedForeground} style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input }]} />
-        <TextInput value={reminderBody} onChangeText={setReminderBody} maxLength={240} placeholder="বিস্তারিত (ঐচ্ছিক)" placeholderTextColor={colors.mutedForeground} style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input }]} />
-        <TextInput value={reminderAt} onChangeText={setReminderAt} autoCapitalize="none" placeholder="YYYY-MM-DDTHH:mm (ফোনের local time)" placeholderTextColor={colors.mutedForeground} style={[styles.telegramInput, { color: colors.foreground, borderColor: colors.input }]} />
-        <Pressable onPress={() => void handleScheduleReminder()} disabled={!reminderTitle.trim() || !reminderAt.trim() || deviceActionBusy} style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: !reminderTitle.trim() || !reminderAt.trim() || deviceActionBusy ? 0.5 : 1 }]}>
-          {deviceActionBusy ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Feather name="bell" size={15} color={colors.primaryForeground} />}
-          <Text style={{ color: colors.primaryForeground, fontWeight: '700' }}>ফোনে Reminder সেট করুন</Text>
-        </Pressable>
-        <Pressable onPress={() => void handleCalendarDraft()} disabled={!reminderTitle.trim() || !reminderAt.trim() || deviceActionBusy} style={[styles.secondaryButton, { backgroundColor: colors.secondary, opacity: !reminderTitle.trim() || !reminderAt.trim() || deviceActionBusy ? 0.5 : 1 }]}>
-          <Feather name="calendar" size={15} color={colors.secondaryForeground} />
-          <Text style={{ color: colors.secondaryForeground, fontWeight: '700' }}>Calendar-এ event draft খুলুন</Text>
-        </Pressable>
-        <Text style={[styles.smallNote, { color: colors.mutedForeground }]}>
-          Android-এর battery saver reminder notification দেরি করাতে পারে। Calendar draft ফোনের Calendar app-এ খুলবে; সংরক্ষণ করতে সেখানে Save চাপতে হবে।
-        </Text>
-        {deviceActionError ? <Text style={[styles.errorText, { color: colors.destructive }]}>{deviceActionError}</Text> : null}
-      </View>
-
-
+      <SettingsVoiceSection
+        colors={colors}
+        settings={settings}
+        languageSearch={languageSearch}
+        availableVoices={availableVoices}
+        voiceListLoading={voiceListLoading}
+        reminderTitle={reminderTitle}
+        reminderBody={reminderBody}
+        reminderAt={reminderAt}
+        deviceActionBusy={deviceActionBusy}
+        deviceActionError={deviceActionError}
+        updateSettings={updateSettings}
+        onChangeLanguageSearch={setLanguageSearch}
+        onChangeReminderTitle={setReminderTitle}
+        onChangeReminderBody={setReminderBody}
+        onChangeReminderAt={setReminderAt}
+        onRunDeviceAction={async (action, message) => { await runDeviceAction(async () => { await action(); return true; }, message); }}
+        onScheduleReminder={() => { void handleScheduleReminder(); }}
+        onCalendarDraft={() => { void handleCalendarDraft(); }}
+        openAllowedApp={async (id) => { await openAllowedApp(id); }}
+        openDeviceSettings={async (id) => { await openDeviceSettings(id); }}
+      />
         </>
       ) : null}
 
