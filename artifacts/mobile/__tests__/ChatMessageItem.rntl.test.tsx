@@ -124,4 +124,15 @@ describe('ChatMessageItem', () => {
 
     expect(screen.getByLabelText('পড়া বন্ধ করুন')).toBeOnTheScreen();
   });
+
+  it('fails closed when a malformed message has non-string content', async () => {
+    await render(
+      <ChatMessageItem
+        {...baseProps}
+        item={{ ...assistantMessage, content: null as unknown as string }}
+      />,
+    );
+
+    expect(screen.queryByLabelText('উত্তর শেয়ার করুন')).not.toBeOnTheScreen();
+  });
 });

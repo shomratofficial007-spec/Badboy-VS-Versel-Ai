@@ -46,7 +46,8 @@ export function ChatMessageItem({
   onRegenerate,
 }: ChatMessageItemProps) {
   const isUser = item.role === 'user';
-  const ytIntent = !isUser ? extractYouTubeIntent(item.content) : null;
+  const messageContent = typeof item.content === 'string' ? item.content : '';
+  const ytIntent = !isUser ? extractYouTubeIntent(messageContent) : null;
 
   return (
     <View style={[styles.messageRow, isUser && styles.userRow]}>
@@ -68,7 +69,7 @@ export function ChatMessageItem({
             lineHeight: 22,
           }}
         >
-          {item.content || (busy && item.role === 'assistant' ? 'Badboy ভাবছে…' : '')}
+          {messageContent || (busy && item.role === 'assistant' ? 'Badboy ভাবছে…' : '')}
         </MarkdownText>
 
         {item.attachments?.length ? (
@@ -116,7 +117,7 @@ export function ChatMessageItem({
           </Pressable>
         ) : null}
 
-        {!isUser && item.content.trim() ? (
+        {!isUser && messageContent.trim() ? (
           <View style={styles.messageActions}>
             {voiceOutputEnabled ? (
               <Pressable
@@ -149,7 +150,7 @@ export function ChatMessageItem({
             </Pressable>
 
             <Pressable
-              onPress={() => onExpertReview(item.content)}
+              onPress={() => onExpertReview(messageContent)}
               accessibilityRole="button"
               accessibilityLabel="Expert Review-এ পাঠান"
               style={[styles.messageAction, { borderColor: colors.border }]}
