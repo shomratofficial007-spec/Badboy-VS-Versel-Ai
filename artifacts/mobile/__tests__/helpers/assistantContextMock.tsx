@@ -1,0 +1,93 @@
+import React, { createContext, useContext, useMemo, useState } from 'react';
+
+import {
+  DEFAULT_SETTINGS,
+  type AssistantSettings,
+  type ChatMessage,
+  type MemoryNote,
+} from '@/lib/assistant/types';
+
+type AssistantMockValue = {
+  ready: boolean;
+  messages: ChatMessage[];
+  memories: MemoryNote[];
+  settings: AssistantSettings;
+  storageError: string | null;
+  setMessages: (messages: ChatMessage[]) => void;
+  updateSettings: (update: Partial<AssistantSettings>) => void;
+  saveMemory: (title: string, content: string) => Promise<void>;
+  updateMemory: (id: string, title: string, content: string) => Promise<void>;
+  deleteMemory: (id: string) => Promise<void>;
+  clearChat: () => Promise<void>;
+  expertReviewDraft: string;
+  setExpertReviewDraft: (value: string) => void;
+  clearExpertReviewDraft: () => void;
+};
+
+const AssistantMockContext = createContext<AssistantMockValue | null>(null);
+
+export const mockAssistantState = {
+  lastExpertReviewDraft: '',
+  settingsUpdates: [] as Array<Partial<AssistantSettings>>,
+};
+
+export const testSettings: AssistantSettings = {
+  ...DEFAULT_SETTINGS,
+  // Keep native wake-word and microphone paths out of the UI test.
+  wakeWordEnabled: false,
+  voiceProcessingConsent: false,
+  autoSubmitVoice: false,
+};
+
+export function AssistantMockProvider({
+  children,
+  initialMessages = [],
+  initialSettings,
+}: {
+  children: React.ReactNode;
+  initialMessages?: ChatMessage[];
+  initialSettings?: Partial<AssistantSettings>;
+}) {
+  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [settings, setSettings] = useState<AssistantSettings>({
+    ...testSettings,
+    ...initialSettings,
+  });
+  const [expertReviewDraft, setExpertReviewDraft] = useState('');
+
+  const value = useMemo<AssistantMockValue>(
+    () => ({
+      ready: true,
+      messages,
+      memories: [],
+      settings,
+      storageError: null,
+      setMessages,
+      updateSettings: (update) => {
+        mockAssistantState.settingsUpdates.push(update);
+        setSettings((current) => ({ ...current, ...update }));
+      },
+      saveMemory: async () => {},
+      updateMemory: async () => {},
+      deleteMemory: async () => {},
+      clearChat: async () => setMessages([]),
+      expertReviewDraft,
+      setExpertReviewDraft: (next) => {
+        mockAssistantState.lastExpertReviewDraft = next;
+        setExpertReviewDraft(next);
+      },
+      clearExpertReviewDraft: () => setExpertReviewDraft(''),
+    }),
+    [messages, settings, expertReviewDraft],
+  );
+
+  return (
+    <AssistantMockContext.Provider value={value}>{children}</AssistantMockContext.Provider>
+  );
+}
+
+export function useAssistant() {
+  const value = useContext(AssistantMockContext);
+  if (!value) throw new Error('useAssistant mock must be used inside AssistantMockProvider.');
+  return value;
+}

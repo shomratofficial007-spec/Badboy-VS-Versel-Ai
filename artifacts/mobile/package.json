@@ -7,16 +7,23 @@
     "dev": "node scripts/start.js",
     "build": "node scripts/build.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --experimental-test-module-mocks --import tsx --test lib/assistant/*.test.ts context/*.test.ts __tests__/*.test.ts"
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --experimental-test-module-mocks --import tsx --test lib/assistant/*.test.ts context/*.test.ts __tests__/*.test.ts",
+    "test:unit": "node --experimental-test-module-mocks --import tsx --test lib/assistant/*.test.ts context/*.test.ts __tests__/*.test.ts",
+    "test:ui": "jest --config jest.config.js",
+    "test:ui:coverage": "jest --config jest.config.js --coverage --runInBand && node scripts/check-ui-coverage.js"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
     "@expo-google-fonts/inter": "^0.4.0",
     "@expo/vector-icons": "^15.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native/jest-preset": "0.86.3",
     "@react-native/metro-config": "0.86.3",
     "@stardazed/streams-text-encoding": "^1.0.2",
     "@tanstack/react-query": "catalog:",
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "^29.5.14",
     "@types/react": "~19.2.2",
     "@types/react-dom": "~19.2.2",
     "@ungap/structured-clone": "^1.3.0",
@@ -40,6 +47,8 @@
     "expo-symbols": "~57.0.1",
     "expo-system-ui": "~57.0.1",
     "expo-web-browser": "~57.0.1",
+    "jest": "^29.7.0",
+    "jest-expo": "~57.0.6",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
@@ -51,6 +60,7 @@
     "react-native-svg": "15.15.4",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.10.1",
+    "test-renderer": "^1.3.2",
     "tsx": "catalog:",
     "typescript": "~6.0.3",
     "zod": "^4.6.6",
@@ -58,11 +68,11 @@
   },
   "dependencies": {
     "expo-audio": "~57.0.5",
+    "expo-document-picker": "~57.0.3",
     "expo-file-system": "~57.0.7",
+    "expo-modules-core": "57.0.21",
     "expo-secure-store": "~57.0.4",
     "expo-speech": "~57.0.3",
-    "expo-speech-recognition": "~57.1.0",
-    "expo-modules-core": "57.0.21",
-    "expo-document-picker": "~57.0.3"
+    "expo-speech-recognition": "~57.1.0"
   }
 }
