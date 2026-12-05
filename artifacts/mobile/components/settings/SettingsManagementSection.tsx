@@ -16,8 +16,6 @@ type Props = {
 };
 
 export function SettingsManagementSection({ colors, styles, sectionCard, settings, updateSettings, recordSettingsSection, roadmapItems, openExternalLink }: Props) {
-  const visibleRoadmapItems = roadmapItems.filter(([key]) => key !== 'localMemoryControls');
-
   return (
     <>
       <Text onLayout={recordSettingsSection('management')} style={[styles.eyebrow, { color: colors.primary }]}>APP MANAGEMENT</Text>
@@ -29,7 +27,7 @@ export function SettingsManagementSection({ colors, styles, sectionCard, setting
         <Text style={[styles.body, { color: colors.mutedForeground, marginBottom: 10 }]}>
           এগুলো ভবিষ্যৎ উন্নয়নের জন্য তোমার পছন্দ সংরক্ষণ করবে। সংশ্লিষ্ট ফিচার তৈরি ও সংযুক্ত না হওয়া পর্যন্ত সুইচ অন করলেই ফিচার চালু হবে না।
         </Text>
-        {visibleRoadmapItems.map(([key, title, subtitle]) => (
+        {roadmapItems.map(([key, title, subtitle]) => (
           <SettingSwitch
             key={key}
             colors={colors}
